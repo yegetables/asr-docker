@@ -3,7 +3,7 @@
 无 GPU、Linux amd64 可直接部署的 Docker 语音识别服务（单端口 `8000`）：
 - **在线主引擎**：豆包输入法同款免费 WebSocket + Opus 流式协议（自动设备注册与失效重试）
 - **离线热备引擎**：SenseVoiceSmall INT8 + Silero VAD（`sherpa-onnx` 纯 CPU 推理，支持直接挂载已有模型或在网页一键下载）
-- **热备调度**：支持 `cloud`（在线优先，超时切离线）、`auto`（离线优先）、`hedge`（并行竞速）、`online`、`local`
+- **热备调度**：严格「一主一备」（主模型失败/超时自动切备用，备用可不设）；支持「离线备用同步预跑」开关，主模型超时时零等待直接输出离线结果
 - **豆包风格文字润色**：对接任意 OpenAI 兼容免费 LLM，去口头禅、口误改口修正、热词纠偏、补全标点
 - **安全门禁**：Web 控制台与 OpenAI 接口统一校验 `docker-compose.yml` 中的 `ADMIN_SECRET`
 
@@ -32,8 +32,7 @@ curl http://127.0.0.1:8000/v1/audio/transcriptions \
 ```
 
 支持的 `model` 名称：
-- `auto-polish` / `whisper-1`：按当前热备策略识别 + 文字润色
-- `auto-raw`：按当前热备策略识别，不润色
-- `doubao-polish` / `doubao-raw`：强制豆包在线
-- `offline-polish` / `offline-raw`：强制本地 SenseVoice 离线
+- `auto-polish` / `whisper-1`：按当前「主要模型 → 备用模型」识别 + 双层润色
+- `auto-raw`：按当前「主要模型 → 备用模型」识别，不润色
 - `doubao-structured`：长语音结构化整理
+- 也可直接传已启用的单模型标识（如 `online:doubao-ime-free`、`offline:sensevoice-int8`）
