@@ -1,0 +1,35 @@
+services:
+  doubao-asr:
+    build: .
+    container_name: doubao-asr-server
+    restart: unless-stopped
+    ports:
+      # 单端口：同时提供 OpenAI 兼容接口 (/v1/audio/transcriptions) 与 Web 控制台 (/)
+      - "8000:8000"
+    environment:
+      # 必填：Web 控制台登录密钥 & OpenAI 接口 Authorization: Bearer 密钥
+      ADMIN_SECRET: "${ADMIN_SECRET:-change-me-strong-secret}"
+
+      # 默认主备模型（可留空 FALLBACK_MODEL 表示不设备用；均可在 Web 控制台随时热切换）
+      PRIMARY_MODEL: "${PRIMARY_MODEL:-online:doubao-ime-free}"
+      FALLBACK_MODEL: "${FALLBACK_MODEL:-offline:sensevoice-int8}"
+
+      # 可选：文字润色 LLM（OpenAI 兼容接口，也可启动后在 Web 控制台里随时改）
+      POLISH_ENABLED: "${POLISH_ENABLED:-true}"
+      POLISH_API_BASE: "${POLISH_API_BASE:-}"
+      POLISH_API_KEY: "${POLISH_API_KEY:-}"
+      POLISH_MODEL: "${POLISH_MODEL:-}"
+
+      # 离线模型 CPU 线程数（无 GPU 纯 CPU 运行）
+      OFFLINE_NUM_THREADS: "${OFFLINE_NUM_THREADS:-4}"
+      # 可选：国内服务器下载 GitHub 模型时的加速前缀，如 https://ghfast.top/
+      OFFLINE_DOWNLOAD_MIRROR: "${OFFLINE_DOWNLOAD_MIRROR:-}"
+    volumes:
+      # 持久化配置 (config.json) 与豆包虚拟设备缓存 (doubao_device.json)
+      - ./data:/data
+      # 离线模型目录：支持网页一键下载，也可直接把宿主机已有的 sensevoice/models 目录挂载到这里
+      # 结构要求：
+      #   /data/models/sensevoice-onnx/model.int8.onnx
+      #   /data/models/sensevoice-onnx/tokens.txt
+      #   /data/models/silero/silero_vad.onnx
+      - ./models:/data/models

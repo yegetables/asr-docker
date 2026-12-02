@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>语音识别主备控制台</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --subcard: #131c31; --border: #334155;
+      --text: #f1f5f9; --muted: #94a3b8; --primary: #3b82f6;
+      --primary-hover: #2563eb; --ok: #10b981; --warn: #f59e0b; --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .container { max-width: 1020px; margin: 0 auto; padding: 24px 16px 64px; }
+    h1 { font-size: 22px; margin: 0 0 6px; }
+    h2 { font-size: 16px; margin: 0 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+    .item-card { background: var(--subcard); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+    .item-card.primary { border-color: var(--ok); box-shadow: 0 0 0 1px rgba(16,185,129,.35); }
+    .item-card.fallback { border-color: var(--primary); box-shadow: 0 0 0 1px rgba(59,130,246,.35); }
+    .item-card.disabled { opacity: 0.65; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%; background: #0b1220; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 10px; font-size: 13px; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    textarea { min-height: 88px; resize: vertical; font-family: inherit; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .between { justify-content: space-between; }
+    .btn {
+      background: var(--primary); color: #fff; border: none; border-radius: 8px;
+      padding: 6px 12px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn.sec { background: #334155; }
+    .btn.sec:hover { background: #475569; }
+    .btn.ok { background: var(--ok); }
+    .btn.err { background: var(--err); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .badge.ok { background: rgba(16,185,129,.18); color: #34d399; }
+    .badge.warn { background: rgba(245,158,11,.18); color: #fbbf24; }
+    .badge.blue { background: rgba(59,130,246,.2); color: #60a5fa; }
+    .badge.muted { background: rgba(148,163,184,.18); color: #94a3b8; }
+    .check { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text); cursor: pointer; }
+    .check input { width: auto; }
+    .progress { width: 100%; height: 7px; background: #0b1220; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress > div { height: 100%; background: var(--primary); width: 0%; transition: width .3s; }
+    pre { background: #0b1220; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; overflow: auto; max-height: 280px; margin: 10px 0 0; }
+    .hidden { display: none !important; }
+    .toast { position: fixed; right: 20px; bottom: 20px; background: #1e293b; border: 1px solid var(--primary); padding: 10px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.45); z-index: 99; }
+    .login-box { max-width: 400px; margin: 120px auto; }
+    .endpoint-box { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #93c5fd; background: #0b1220; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 登录门禁 -->
+    <div id="loginView" class="card login-box">
+      <h1>语音识别主备控制台</h1>
+      <p class="sub">请输入 docker-compose.yml 中配置的 <code>ADMIN_SECRET</code> 密钥解锁。</p>
+      <div style="margin-bottom: 12px;">
+        <label>访问密钥 (ADMIN_SECRET)</label>
+        <input id="secretInput" type="password" placeholder="输入环境变量密钥..." onkeydown="if(event.key==='Enter') doLogin()" />
+      </div>
+      <div class="row between">
+        <button class="btn" onclick="doLogin()">解锁进入</button>
+        <span id="loginErr" style="color:var(--err);font-size:12px;"></span>
+      </div>
+    </div>
+
+    <!-- 主控制台 -->
+    <div id="appView" class="hidden">
+      <div class="row between" style="margin-bottom: 14px;">
+        <div>
+          <h1>语音识别主备控制台</h1>
+          <div class="sub" style="margin:0;">一主一备热切换 · 未启用模型不可调用 · 主模型失败自动切备用 · 双层去口水词润色</div>
+        </div>
+        <div class="row">
+          <button class="btn ok" onclick="saveGlobalSettings()">保存参数与润色配置</button>
+          <button class="btn sec" onclick="doLogout()">退出登录</button>
+        </div>
+      </div>
+
+      <!-- 接口信息 -->
+      <div class="card">
+        <h2>OpenAI 兼容接入信息 <span class="badge ok">单端口运行中</span></h2>
+        <div class="endpoint-box" id="endpointInfo"></div>
+        <div class="sub" style="margin:8px 0 0;">
+          默认调用 <code>model=auto-polish</code>（或 <code>whisper-1</code>）即走「主要模型 → 备用模型 + 润色」；<code>auto-raw</code> 不润色；<code>doubao-structured</code> 长语音整理。
+        </div>
+      </div>
+
+      <!-- 1. 主备模型设置 -->
+      <div class="card">
+        <h2>1. 主备模型路由（仅能设 1 个主要 + 1 个可选备用）</h2>
+        <div class="sub">下拉列表仅显示<strong>已启用</strong>的在线/离线模型。主要模型失败、空结果或超时将自动切到备用模型（若未设备用则直接报错）。</div>
+        <div class="grid">
+          <div>
+            <label>主要模型（必选）</label>
+            <select id="primarySelect"></select>
+          </div>
+          <div>
+            <label>备用模型（可选，可不设置）</label>
+            <select id="fallbackSelect"></select>
+          </div>
+          <div>
+            <label>主要模型超时切备用阈值 (ms)</label>
+            <input id="fallbackTimeoutMs" type="number" min="500" max="60000" step="100" />
+          </div>
+        </div>
+        <div class="row between" style="margin-top: 12px;">
+          <label class="check">
+            <input id="parallelOfflineFallback" type="checkbox" />
+            备用为离线模型时，请求到来同步预跑离线模型（主模型超时/失败时零等待直接输出，会略增 CPU 占用）
+          </label>
+          <button class="btn ok" onclick="saveRouting()">应用主备热切换</button>
+        </div>
+      </div>
+
+      <!-- 2. 在线模型池 -->
+      <div class="card">
+        <h2>
+          <span>2. 在线模型池（需启用后才可选为主/备）</span>
+          <div class="row">
+            <button class="btn sec" onclick="resetDevice()">重置豆包虚拟设备</button>
+            <button class="btn" onclick="openNewProviderForm()">+ 添加在线模型</button>
+          </div>
+        </h2>
+        <div id="onlineList"></div>
+
+        <!-- 添加/编辑在线模型 -->
+        <div id="providerEditor" class="item-card hidden" style="border-color: var(--primary);">
+          <div class="row between" style="margin-bottom:8px;">
+            <strong id="editorTitle">新增在线模型</strong>
+            <button class="btn sec" onclick="closeProviderEditor()">取消</button>
+          </div>
+          <div class="grid">
+            <div><label>唯一 ID（英文/短横线）</label><input id="ep_id" type="text" placeholder="如 groq-whisper" /></div>
+            <div><label>显示名称</label><input id="ep_name" type="text" placeholder="如 Groq Whisper V3 Turbo" /></div>
+            <div>
+              <label>协议类型</label>
+              <select id="ep_type" onchange="toggleProviderTypeFields()">
+                <option value="openai_compat">openai_compat（OpenAI 兼容 /audio/transcriptions）</option>
+                <option value="doubao_ime">doubao_ime（豆包输入法免费 WS）</option>
+                <option value="deepgram">deepgram（Deepgram Nova-3）</option>
+              </select>
+            </div>
+            <div><label>超时 (ms)</label><input id="ep_timeout" type="number" value="10000" /></div>
+          </div>
+          <div id="ep_http_fields" class="grid" style="margin-top:8px;">
+            <div><label>API Base URL</label><input id="ep_api_base" type="text" placeholder="https://api.groq.com/openai/v1" /></div>
+            <div><label>API Key</label><input id="ep_api_key" type="password" placeholder="gsk_... / sk-..." /></div>
+            <div><label>Model 名称</label><input id="ep_model" type="text" placeholder="whisper-large-v3-turbo" /></div>
+            <div><label>语言（可选，如 zh / en）</label><input id="ep_lang" type="text" placeholder="zh" /></div>
+          </div>
+          <div id="ep_doubao_fields" class="grid hidden" style="margin-top:8px;">
+            <div><label>豆包 WS URL</label><input id="ep_ws_url" type="text" value="wss://frontier-audio-ime-ws.doubao.com/ocean/api/v1/ws" /></div>
+            <div><label>App Key</label><input id="ep_app_key" type="text" value="OrnqKvSSrs" /></div>
+            <div><label>发帧间隔 (ms)</label><input id="ep_pace" type="number" value="5" /></div>
+          </div>
+          <div class="row between" style="margin-top:10px;">
+            <label class="check"><input id="ep_enabled" type="checkbox" /> 启用该模型</label>
+            <button class="btn ok" onclick="saveProvider()">保存该在线模型</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 离线模型池 -->
+      <div class="card">
+        <h2>
+          <span>3. 离线模型池（独立下载 · 需启用后才可选为主/备 · 纯 CPU）</span>
+          <div class="row">
+            <button class="btn sec" onclick="unloadOffline()">释放离线内存</button>
+            <button class="btn sec" onclick="refreshState()">刷新状态</button>
+          </div>
+        </h2>
+        <div class="grid" style="margin-bottom: 12px;">
+          <div>
+            <label>识别语言（SenseVoice / Whisper）</label>
+            <select id="offline_language">
+              <option value="auto">auto（自动）</option>
+              <option value="zh">zh（中文）</option>
+              <option value="en">en（英文）</option>
+              <option value="yue">yue（粤语）</option>
+              <option value="ja">ja（日语）</option>
+              <option value="ko">ko（韩语）</option>
+            </select>
+          </div>
+          <div>
+            <label>CPU 线程数 (num_threads)</label>
+            <input id="offline_threads" type="number" min="1" max="32" />
+            <div class="row" style="margin-top:8px;">
+              <label class="check"><input id="offline_itn" type="checkbox" /> 自动标点 (ITN)</label>
+              <label class="check"><input id="offline_vad" type="checkbox" /> Silero VAD</label>
+            </div>
+          </div>
+          <div>
+            <label>GitHub 下载加速前缀（可选，国内建议填）</label>
+            <input id="offline_mirror" type="text" placeholder="如 https://ghfast.top/" />
+            <div class="sub" style="margin:4px 0 0;">已有本地模型可直接挂载到 <code>/data/models</code> 免下载。</div>
+          </div>
+        </div>
+        <div id="offlineList"></div>
+      </div>
+
+      <!-- 4. 双层文字润色 -->
+      <div class="card">
+        <h2>4. 豆包风格文字润色（本地去口水词 + LLM 深度润色）</h2>
+        <div class="row between" style="margin-bottom: 10px;">
+          <div class="row">
+            <label class="check"><input id="polish_rule_clean" type="checkbox" /> 第一层：本地规则去口水词（零延迟、免 API）</label>
+            <label class="check"><input id="polish_enabled" type="checkbox" /> 第二层：LLM 深度润色（超时自动回退）</label>
+          </div>
+        </div>
+        <div class="grid">
+          <div><label>润色 API Base URL（OpenAI 兼容）</label><input id="polish_api_base" type="text" placeholder="https://.../v1" /></div>
+          <div><label>润色 API Key</label><input id="polish_api_key" type="password" placeholder="sk-..." /></div>
+          <div><label>润色模型名</label><input id="polish_model" type="text" placeholder="如 Qwen/Qwen2.5-7B-Instruct" /></div>
+          <div class="row">
+            <div style="flex:1;"><label>超时回退 (秒)</label><input id="polish_timeout" type="number" min="2" max="60" /></div>
+            <div style="flex:1;"><label>短于几字跳过</label><input id="polish_min_chars" type="number" min="0" max="100" /></div>
+          </div>
+        </div>
+        <div class="grid" style="margin-top:10px;">
+          <div><label>中文润色 System Prompt</label><textarea id="polish_prompt"></textarea></div>
+          <div><label>英文润色 System Prompt（纯英文自动切换）</label><textarea id="polish_prompt_en"></textarea></div>
+        </div>
+      </div>
+
+      <!-- 5. 在线测试 -->
+      <div class="card">
+        <h2>5. 在线语音识别与主备测试</h2>
+        <div class="grid" style="margin-bottom: 12px;">
+          <div><label>上传测试音频 (wav/mp3/m4a/webm/ogg)</label><input id="testFile" type="file" accept="audio/*" /></div>
+          <div>
+            <label>测试模式 (OpenAI model)</label>
+            <select id="testModel"></select>
+          </div>
+          <div><label>热词 / 上下文 Prompt（可选）</label><input id="testPrompt" type="text" placeholder="如：DeepSeek, SenseVoice, Docker" /></div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="runTest()">开始识别测试</button>
+          <button class="btn sec" id="btnRec" onclick="toggleRecord()">🎙️ 浏览器麦克风录音</button>
+          <button class="btn sec" onclick="fetchDebugLast()">查看最近一次 Debug 详情</button>
+        </div>
+        <pre id="testOut">等待测试...</pre>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const KEY_STORAGE = "doubao_asr_admin_secret";
+    let pollTimer = null;
+    let mediaRecorder = null;
+    let recChunks = [];
+    let currentState = null;
+
+    function getSecret() { return sessionStorage.getItem(KEY_STORAGE) || ""; }
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    async function api(path, opts = {}) {
+      const headers = Object.assign({ "X-Admin-Secret": getSecret() }, opts.headers || {});
+      const resp = await fetch(path, Object.assign({}, opts, { headers }));
+      if (resp.status === 401) {
+        sessionStorage.removeItem(KEY_STORAGE);
+        showLogin("密钥无效或已过期，请重新输入");
+        throw new Error("Unauthorized");
+      }
+      const text = await resp.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = text; }
+      if (!resp.ok) throw new Error((data && data.detail) || text || resp.statusText);
+      return data;
+    }
+
+    function showLogin(err = "") {
+      document.getElementById("loginView").classList.remove("hidden");
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("loginErr").textContent = err;
+    }
+
+    async function doLogin() {
+      const val = document.getElementById("secretInput").value.trim();
+      if (!val) return;
+      sessionStorage.setItem(KEY_STORAGE, val);
+      try {
+        await api("/admin/auth/verify", { method: "POST" });
+        document.getElementById("loginView").classList.add("hidden");
+        document.getElementById("appView").classList.remove("hidden");
+        const base = location.origin;
+        document.getElementById("endpointInfo").textContent =
+          `Base URL: ${base}/v1   |   Transcription: POST ${base}/v1/audio/transcriptions   |   Header: Authorization: Bearer <ADMIN_SECRET>`;
+        await refreshState();
+      } catch (e) { showLogin("密钥错误：" + e.message); }
+    }
+
+    function doLogout() { sessionStorage.removeItem(KEY_STORAGE); showLogin(); }
+    async function refreshState() { renderState(await api("/admin/state")); }
+
+    function enabledModelOptions(data) {
+      const opts = [];
+      data.config.online_providers.forEach(p => {
+        if (p.enabled) opts.push({ ref: "online:" + p.id, label: `[在线] ${p.name}` });
+      });
+      data.offline_status.models.forEach(m => {
+        if (m.enabled) opts.push({ ref: m.ref, label: `[离线] ${m.name}${m.ready ? "" : " (未下载)"}` });
+      });
+      return opts;
+    }
+
+    function renderState(data) {
+      currentState = data;
+      const c = data.config;
+      const opts = enabledModelOptions(data);
+
+      // 主备下拉框
+      const pSel = document.getElementById("primarySelect");
+      const fSel = document.getElementById("fallbackSelect");
+      pSel.innerHTML = `<option value="">-- 请先启用并选择主要模型 --</option>` +
+        opts.map(o => `<option value="${o.ref}">${o.label}</option>`).join("");
+      fSel.innerHTML = `<option value="">（不设置备用模型）</option>` +
+        opts.map(o => `<option value="${o.ref}">${o.label}</option>`).join("");
+      pSel.value = c.routing.primary_model || "";
+      fSel.value = c.routing.fallback_model || "";
+      document.getElementById("fallbackTimeoutMs").value = c.routing.fallback_timeout_ms;
+      document.getElementById("parallelOfflineFallback").checked = !!c.routing.parallel_offline_fallback;
+
+      // 测试模式下拉框
+      const tSel = document.getElementById("testModel");
+      const prevTest = tSel.value || "auto-polish";
+      tSel.innerHTML = `
+        <option value="auto-polish">auto-polish（主备路由 + 润色）</option>
+        <option value="auto-raw">auto-raw（主备路由，不润色）</option>
+        <option value="doubao-structured">doubao-structured（主备路由 + 结构化整理）</option>
+        ${opts.map(o => `<option value="${o.ref}">指定单模型: ${o.label}</option>`).join("")}
+      `;
+      if ([...tSel.options].some(o => o.value === prevTest)) tSel.value = prevTest;
+
+      // 离线全局参数
+      document.getElementById("offline_language").value = c.offline.language;
+      document.getElementById("offline_threads").value = c.offline.num_threads;
+      document.getElementById("offline_itn").checked = c.offline.use_itn;
+      document.getElementById("offline_vad").checked = c.offline.use_vad;
+      document.getElementById("offline_mirror").value = c.offline.download_mirror;
+
+      // 润色参数
+      document.getElementById("polish_rule_clean").checked = c.polish.rule_clean_enabled;
+      document.getElementById("polish_enabled").checked = c.polish.enabled;
+      document.getElementById("polish_api_base").value = c.polish.api_base;
+      document.getElementById("polish_api_key").value = c.polish.api_key;
+      document.getElementById("polish_model").value = c.polish.model;
+      document.getElementById("polish_timeout").value = c.polish.timeout_sec;
+      document.getElementById("polish_min_chars").value = c.polish.min_chars_to_polish;
+      document.getElementById("polish_prompt").value = c.polish.system_prompt;
+      document.getElementById("polish_prompt_en").value = c.polish.system_prompt_en || "";
+
+      renderOnlineProviders(c.online_providers, c.routing);
+      renderOfflineModels(data.offline_status);
+    }
+
+    function renderOnlineProviders(list, routing) {
+      const box = document.getElementById("onlineList");
+      box.innerHTML = "";
+      list.forEach(p => {
+        const ref = "online:" + p.id;
+        const isPrimary = routing.primary_model === ref;
+        const isFallback = routing.fallback_model === ref;
+        const div = document.createElement("div");
+        div.className = "item-card" + (isPrimary ? " primary" : isFallback ? " fallback" : "") + (!p.enabled ? " disabled" : "");
+        const detail = p.type === "doubao_ime"
+          ? `WS: ${p.ws_url} | pace: ${p.frame_pace_ms}ms`
+          : `URL: ${p.api_base || "(未填)"} | Model: ${p.model || "(默认)"} | Key: ${p.api_key ? "已填" : "未填"}`;
+        div.innerHTML = `
+          <div class="row between">
+            <div>
+              <strong>${p.name}</strong>
+              <span class="badge blue" style="margin-left:6px;">${p.type}</span>
+              ${p.enabled ? '<span class="badge ok" style="margin-left:6px;">已启用</span>' : '<span class="badge muted" style="margin-left:6px;">未启用</span>'}
+              ${isPrimary ? '<span class="badge ok" style="margin-left:6px;">主要模型</span>' : ''}
+              ${isFallback ? '<span class="badge blue" style="margin-left:6px;">备用模型</span>' : ''}
+              <div class="sub" style="margin:4px 0 0;">标识: <code>${ref}</code> · ${detail}</div>
+            </div>
+            <div class="row">
+              <button class="btn ${p.enabled ? 'sec' : 'ok'}" onclick="toggleOnline('${p.id}', ${!p.enabled})">${p.enabled ? '停用' : '启用'}</button>
+              <button class="btn ok" ${(!p.enabled || isPrimary) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'primary')">设为主模型</button>
+              <button class="btn" ${(!p.enabled || isFallback) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'fallback')">设为备用</button>
+              <button class="btn sec" onclick="editProvider('${p.id}')">编辑</button>
+              <button class="btn err" onclick="deleteProvider('${p.id}')">删除</button>
+            </div>
+          </div>`;
+        box.appendChild(div);
+      });
+    }
+
+    function renderOfflineModels(st) {
+      const box = document.getElementById("offlineList");
+      box.innerHTML = "";
+      let anyDownloading = false;
+      st.models.forEach(m => {
+        const dl = m.download || {};
+        const downloading = dl.status === "downloading" || dl.status === "extracting";
+        if (downloading) anyDownloading = true;
+        const div = document.createElement("div");
+        div.className = "item-card" + (m.is_primary ? " primary" : m.is_fallback ? " fallback" : "") + (!m.enabled ? " disabled" : "");
+        const pct = Math.round((dl.progress || 0) * 100);
+        div.innerHTML = `
+          <div class="row between">
+            <div>
+              <strong>${m.name}</strong>
+              ${m.enabled ? '<span class="badge ok" style="margin-left:6px;">已启用</span>' : '<span class="badge muted" style="margin-left:6px;">未启用</span>'}
+              ${m.is_primary ? '<span class="badge ok" style="margin-left:6px;">主要模型</span>' : ''}
+              ${m.is_fallback ? '<span class="badge blue" style="margin-left:6px;">备用模型</span>' : ''}
+              ${m.loaded ? '<span class="badge blue" style="margin-left:6px;">已驻留内存</span>' : ''}
+              ${m.ready ? `<span class="badge ok" style="margin-left:6px;">已就绪 (${m.disk_mb} MB)</span>` : `<span class="badge warn" style="margin-left:6px;">未下载 (${m.size_hint})</span>`}
+              <div class="sub" style="margin:4px 0 0;">${m.description}</div>
+              <div class="sub" style="margin:2px 0 0;">标识: <code>${m.ref}</code> · 目录: <code>${m.dir}</code></div>
+            </div>
+            <div class="row">
+              <button class="btn ${m.enabled ? 'sec' : 'ok'}" onclick="toggleOffline('${m.id}', ${!m.enabled})">${m.enabled ? '停用' : '启用'}</button>
+              <button class="btn ok" ${(!m.enabled || m.is_primary) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'primary')">设为主模型</button>
+              <button class="btn" ${(!m.enabled || m.is_fallback) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'fallback')">设为备用</button>
+              <button class="btn sec" ${downloading ? 'disabled' : ''} onclick="downloadOffline('${m.id}')">${m.ready ? '重新下载' : '一键下载'}</button>
+              ${m.ready && m.enabled ? `<button class="btn sec" onclick="preloadOffline('${m.id}')">预加载</button>` : ''}
+            </div>
+          </div>
+          ${(downloading || dl.status === 'error' || dl.status === 'ready') ? `
+            <div style="margin-top:8px;">
+              <div class="sub" style="margin:0;">${dl.message} ${downloading ? `(${pct}%)` : ''}</div>
+              <div class="progress"><div style="width:${dl.status === 'ready' ? 100 : pct}%"></div></div>
+            </div>` : ''}
+        `;
+        box.appendChild(div);
+      });
+      if (anyDownloading && !pollTimer) pollTimer = setInterval(refreshState, 1500);
+      else if (!anyDownloading && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    }
+
+    async function saveRouting() {
+      const pm = document.getElementById("primarySelect").value;
+      const fm = document.getElementById("fallbackSelect").value;
+      const ms = Number(document.getElementById("fallbackTimeoutMs").value);
+      const parallel = document.getElementById("parallelOfflineFallback").checked;
+      try {
+        const res = await api("/admin/routing", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            primary_model: pm,
+            fallback_model: fm,
+            fallback_timeout_ms: ms,
+            parallel_offline_fallback: parallel,
+          }),
+        });
+        renderState(res);
+        toast("主备路由已热切换生效");
+      } catch (e) { toast("切换失败：" + e.message); }
+    }
+
+    async function quickSetRole(ref, role) {
+      let pm = currentState.config.routing.primary_model || "";
+      let fm = currentState.config.routing.fallback_model || "";
+      if (role === "primary") {
+        pm = ref;
+        if (fm === ref) fm = "";
+      } else {
+        fm = ref;
+        if (pm === ref) pm = "";
+      }
+      try {
+        const res = await api("/admin/routing", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ primary_model: pm, fallback_model: fm }),
+        });
+        renderState(res);
+        toast(role === "primary" ? "已设为主要模型" : "已设为备用模型");
+      } catch (e) { toast("设置失败：" + e.message); }
+    }
+
+    async function toggleOnline(id, enabled) {
+      const res = await api("/admin/online/toggle/" + encodeURIComponent(id), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      renderState(res);
+      toast(enabled ? "已启用在线模型" : "已停用在线模型");
+    }
+
+    async function toggleOffline(id, enabled) {
+      const res = await api("/admin/offline/toggle/" + encodeURIComponent(id), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      renderState(res);
+      toast(enabled ? "已启用离线模型" : "已停用离线模型");
+    }
+
+    function toggleProviderTypeFields() {
+      const t = document.getElementById("ep_type").value;
+      document.getElementById("ep_doubao_fields").classList.toggle("hidden", t !== "doubao_ime");
+      document.getElementById("ep_http_fields").classList.toggle("hidden", t === "doubao_ime");
+    }
+
+    function openNewProviderForm() {
+      document.getElementById("editorTitle").textContent = "新增在线模型";
+      document.getElementById("ep_id").disabled = false;
+      document.getElementById("ep_id").value = "online-" + Math.random().toString(36).slice(2, 6);
+      document.getElementById("ep_name").value = "";
+      document.getElementById("ep_type").value = "openai_compat";
+      document.getElementById("ep_timeout").value = 10000;
+      document.getElementById("ep_api_base").value = "";
+      document.getElementById("ep_api_key").value = "";
+      document.getElementById("ep_model").value = "";
+      document.getElementById("ep_lang").value = "zh";
+      document.getElementById("ep_enabled").checked = false;
+      toggleProviderTypeFields();
+      document.getElementById("providerEditor").classList.remove("hidden");
+    }
+
+    function editProvider(id) {
+      const p = currentState.config.online_providers.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById("editorTitle").textContent = "编辑在线模型: " + p.name;
+      document.getElementById("ep_id").value = p.id;
+      document.getElementById("ep_id").disabled = true;
+      document.getElementById("ep_name").value = p.name;
+      document.getElementById("ep_type").value = p.type;
+      document.getElementById("ep_timeout").value = p.timeout_ms;
+      document.getElementById("ep_api_base").value = p.api_base || "";
+      document.getElementById("ep_api_key").value = p.api_key || "";
+      document.getElementById("ep_model").value = p.model || "";
+      document.getElementById("ep_lang").value = p.language || "";
+      document.getElementById("ep_ws_url").value = p.ws_url || "";
+      document.getElementById("ep_app_key").value = p.app_key || "";
+      document.getElementById("ep_pace").value = p.frame_pace_ms ?? 5;
+      document.getElementById("ep_enabled").checked = !!p.enabled;
+      toggleProviderTypeFields();
+      document.getElementById("providerEditor").classList.remove("hidden");
+    }
+
+    function closeProviderEditor() { document.getElementById("providerEditor").classList.add("hidden"); }
+
+    async function saveProvider() {
+      const payload = {
+        id: document.getElementById("ep_id").value.trim(),
+        name: document.getElementById("ep_name").value.trim() || document.getElementById("ep_id").value.trim(),
+        type: document.getElementById("ep_type").value,
+        enabled: document.getElementById("ep_enabled").checked,
+        timeout_ms: Number(document.getElementById("ep_timeout").value),
+        api_base: document.getElementById("ep_api_base").value.trim(),
+        api_key: document.getElementById("ep_api_key").value.trim(),
+        model: document.getElementById("ep_model").value.trim(),
+        language: document.getElementById("ep_lang").value.trim(),
+        ws_url: document.getElementById("ep_ws_url").value.trim(),
+        app_key: document.getElementById("ep_app_key").value.trim(),
+        frame_pace_ms: Number(document.getElementById("ep_pace").value),
+      };
+      try {
+        const res = await api("/admin/online/providers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        closeProviderEditor();
+        renderState(res);
+        toast("在线模型已保存");
+      } catch (e) { toast("保存失败：" + e.message); }
+    }
+
+    async function deleteProvider(id) {
+      if (!confirm("确定删除在线模型 " + id + " 吗？")) return;
+      const res = await api("/admin/online/providers/" + encodeURIComponent(id), { method: "DELETE" });
+      renderState(res);
+      toast("已删除在线模型");
+    }
+
+    async function downloadOffline(id) {
+      const mirror = document.getElementById("offline_mirror").value.trim();
+      try {
+        const res = await api("/admin/offline/download/" + encodeURIComponent(id), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mirror }),
+        });
+        renderState(res);
+        toast("已启动后台下载 " + id);
+      } catch (e) { toast("下载启动失败：" + e.message); }
+    }
+
+    async function preloadOffline(id) {
+      try {
+        const res = await api("/admin/offline/preload/" + encodeURIComponent(id), { method: "POST" });
+        renderState(res);
+        toast("已预加载到内存");
+      } catch (e) { toast("预加载失败：" + e.message); }
+    }
+
+    async function unloadOffline() {
+      const res = await api("/admin/offline/unload", { method: "POST" });
+      renderState(res);
+      toast("已释放离线模型内存");
+    }
+
+    async function saveGlobalSettings() {
+      const patch = {
+        offline: {
+          language: document.getElementById("offline_language").value,
+          num_threads: Number(document.getElementById("offline_threads").value),
+          use_itn: document.getElementById("offline_itn").checked,
+          use_vad: document.getElementById("offline_vad").checked,
+          download_mirror: document.getElementById("offline_mirror").value.trim(),
+        },
+        polish: {
+          rule_clean_enabled: document.getElementById("polish_rule_clean").checked,
+          enabled: document.getElementById("polish_enabled").checked,
+          api_base: document.getElementById("polish_api_base").value.trim(),
+          api_key: document.getElementById("polish_api_key").value.trim(),
+          model: document.getElementById("polish_model").value.trim(),
+          timeout_sec: Number(document.getElementById("polish_timeout").value),
+          min_chars_to_polish: Number(document.getElementById("polish_min_chars").value),
+          system_prompt: document.getElementById("polish_prompt").value,
+          system_prompt_en: document.getElementById("polish_prompt_en").value,
+        },
+      };
+      try {
+        const res = await api("/admin/config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        });
+        renderState(res);
+        toast("全局与润色配置已保存");
+      } catch (e) { toast("保存失败：" + e.message); }
+    }
+
+    async function resetDevice() {
+      const res = await api("/admin/online/reset-device", { method: "POST" });
+      toast(res.message);
+    }
+
+    async function runTest(blobFile = null) {
+      const file = blobFile || document.getElementById("testFile").files[0];
+      if (!file) { toast("请先选择音频文件或点击麦克风录音"); return; }
+      const out = document.getElementById("testOut");
+      out.textContent = "识别与润色中...";
+      const fd = new FormData();
+      fd.append("file", file, file.name || "record.webm");
+      fd.append("model", document.getElementById("testModel").value);
+      fd.append("prompt", document.getElementById("testPrompt").value);
+      fd.append("response_format", "verbose_json");
+      try {
+        const res = await api("/v1/audio/transcriptions", { method: "POST", body: fd });
+        out.textContent = JSON.stringify(res, null, 2);
+      } catch (e) { out.textContent = "错误：" + e.message; }
+    }
+
+    async function toggleRecord() {
+      const btn = document.getElementById("btnRec");
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+        btn.textContent = "🎙️ 浏览器麦克风录音";
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          runTest(new Blob(recChunks, { type: "audio/webm" }));
+        };
+        mediaRecorder.start();
+        btn.textContent = "⏹️ 停止录音并识别";
+      } catch (e) { toast("无法获取麦克风权限（非 localhost 需 HTTPS）：" + e.message); }
+    }
+
+    async function fetchDebugLast() {
+      const data = await api("/debug/last");
+      document.getElementById("testOut").textContent = JSON.stringify(data, null, 2);
+    }
+
+    if (getSecret()) {
+      document.getElementById("secretInput").value = getSecret();
+      doLogin();
+    } else {
+      showLogin();
+    }
+  </script>
+</body>
+</html>

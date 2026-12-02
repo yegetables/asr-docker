@@ -1,0 +1,266 @@
+"""FastAPI server exposing OpenAI-compatible ASR endpoints and an authenticated primary/fallback Web UI."""
+from __future__ import annotations
+
+import asyncio
+import secrets
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+
+from app.config import OnlineProviderConfig, config_store, get_admin_secret
+from app.doubao_online import device_manager
+from app.offline_manager import OFFLINE_CATALOG, offline_manager
+from app.scheduler import LAST_DEBUG, run_transcription_pipeline
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+app = FastAPI(title="Primary/Fallback Multi-Model OpenAI ASR Server", version="2.1.0")
+
+BASE_OPENAI_MODELS = [
+    {"id": "auto-polish", "object": "model", "owned_by": "asr-server"},
+    {"id": "auto-raw", "object": "model", "owned_by": "asr-server"},
+    {"id": "doubao-structured", "object": "model", "owned_by": "asr-server"},
+    {"id": "whisper-1", "object": "model", "owned_by": "openai-compat"},
+]
+
+
+def _extract_token(authorization: Optional[str], x_admin_secret: Optional[str]) -> str:
+    if x_admin_secret:
+        return x_admin_secret.strip()
+    if authorization:
+        parts = authorization.strip().split(" ", 1)
+        if len(parts) == 2 and parts[0].lower() == "bearer":
+            return parts[1].strip()
+        return authorization.strip()
+    return ""
+
+
+def verify_secret(
+    authorization: Optional[str] = Header(default=None),
+    x_admin_secret: Optional[str] = Header(default=None),
+) -> None:
+    expected = get_admin_secret()
+    if not expected:
+        raise HTTPException(status_code=503, detail="服务端未设置 ADMIN_SECRET 环境变量，拒绝访问")
+    provided = _extract_token(authorization, x_admin_secret)
+    if not provided or not secrets.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="密钥无效或未提供")
+
+
+# ---- Web UI ----
+
+@app.get("/", response_class=HTMLResponse)
+async def index_page() -> HTMLResponse:
+    return HTMLResponse(content=(STATIC_DIR / "index.html").read_text(encoding="utf-8"))
+
+
+@app.get("/health")
+async def health() -> Dict[str, Any]:
+    return {"status": "ok", "ts": int(time.time())}
+
+
+# ---- OpenAI-compatible Endpoints ----
+
+@app.get("/v1/models", dependencies=[Depends(verify_secret)])
+async def list_models() -> Dict[str, Any]:
+    now = int(time.time())
+    cfg = config_store.get()
+    items: List[Dict[str, Any]] = [{**m, "created": now} for m in BASE_OPENAI_MODELS]
+    for p in cfg.online_providers:
+        if p.enabled:
+            items.append({"id": f"online:{p.id}", "object": "model", "owned_by": p.type, "created": now})
+    for mid, on in cfg.offline.enabled_models.items():
+        if on and mid in OFFLINE_CATALOG:
+            items.append({"id": f"offline:{mid}", "object": "model", "owned_by": "offline", "created": now})
+    return {"object": "list", "data": items}
+
+
+@app.post("/v1/audio/transcriptions", dependencies=[Depends(verify_secret)])
+async def create_transcription(
+    file: UploadFile = File(...),
+    model: str = Form(default="auto-polish"),
+    language: Optional[str] = Form(default=None),
+    prompt: str = Form(default=""),
+    response_format: str = Form(default="json"),
+):
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="上传的音频文件为空")
+
+    cfg = config_store.get()
+    try:
+        res = await run_transcription_pipeline(
+            audio_bytes=audio_bytes,
+            model_name=model,
+            prompt=prompt,
+            cfg=cfg,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    fmt = (response_format or "json").lower()
+    if fmt == "text":
+        return PlainTextResponse(content=res["text"])
+    if fmt == "verbose_json":
+        return JSONResponse(
+            content={
+                "task": "transcribe",
+                "language": language or cfg.offline.language,
+                "duration": res["duration_sec"],
+                "text": res["text"],
+                "raw_text": res["raw_text"],
+                "cleaned_text": res["cleaned_text"],
+                "polished": res["polished"],
+                "polish_note": res["polish_note"],
+                "engine": res["engine"],
+                "used_fallback": res["used_fallback"],
+                "timings_ms": res["timings_ms"],
+            }
+        )
+    return JSONResponse(content={"text": res["text"]})
+
+
+@app.get("/debug/last", dependencies=[Depends(verify_secret)])
+async def debug_last() -> Dict[str, Any]:
+    return LAST_DEBUG or {"message": "尚无识别记录"}
+
+
+# ---- Admin Endpoints (Protected by ADMIN_SECRET) ----
+
+def _full_state() -> Dict[str, Any]:
+    cfg = config_store.get()
+    return {
+        "config": cfg.model_dump(),
+        "offline_status": offline_manager.status_all(
+            cfg.offline,
+            primary_ref=cfg.routing.primary_model,
+            fallback_ref=cfg.routing.fallback_model,
+        ),
+        "last_debug": LAST_DEBUG,
+    }
+
+
+@app.post("/admin/auth/verify", dependencies=[Depends(verify_secret)])
+async def admin_verify() -> Dict[str, Any]:
+    return {"ok": True}
+
+
+@app.get("/admin/state", dependencies=[Depends(verify_secret)])
+async def admin_get_state() -> Dict[str, Any]:
+    return _full_state()
+
+
+@app.put("/admin/config", dependencies=[Depends(verify_secret)])
+async def admin_update_config(request: Request) -> Dict[str, Any]:
+    patch = await request.json()
+    if not isinstance(patch, dict):
+        raise HTTPException(status_code=400, detail="请求体必须为 JSON 对象")
+    old_offline = config_store.get().offline.model_dump()
+    try:
+        new_cfg = config_store.update(patch)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if new_cfg.offline.model_dump() != old_offline:
+        offline_manager.unload()
+    return {"ok": True, **_full_state()}
+
+
+@app.put("/admin/routing", dependencies=[Depends(verify_secret)])
+async def admin_set_routing(request: Request) -> Dict[str, Any]:
+    body = await request.json()
+    try:
+        config_store.set_routing(
+            primary_model=str(body.get("primary_model") or ""),
+            fallback_model=str(body.get("fallback_model") or ""),
+            fallback_timeout_ms=int(body["fallback_timeout_ms"]) if "fallback_timeout_ms" in body else None,
+            parallel_offline_fallback=(
+                bool(body["parallel_offline_fallback"]) if "parallel_offline_fallback" in body else None
+            ),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True, **_full_state()}
+
+
+@app.post("/admin/online/providers", dependencies=[Depends(verify_secret)])
+async def admin_upsert_online_provider(request: Request) -> Dict[str, Any]:
+    body = await request.json()
+    try:
+        provider = OnlineProviderConfig.model_validate(body)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"参数无效: {e}")
+    config_store.upsert_online_provider(provider)
+    return {"ok": True, **_full_state()}
+
+
+@app.delete("/admin/online/providers/{provider_id}", dependencies=[Depends(verify_secret)])
+async def admin_delete_online_provider(provider_id: str) -> Dict[str, Any]:
+    config_store.delete_online_provider(provider_id)
+    return {"ok": True, **_full_state()}
+
+
+@app.post("/admin/online/toggle/{provider_id}", dependencies=[Depends(verify_secret)])
+async def admin_toggle_online(provider_id: str, request: Request) -> Dict[str, Any]:
+    body = await request.json()
+    enabled = bool(body.get("enabled", False))
+    try:
+        config_store.toggle_online_provider(provider_id, enabled)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {"ok": True, **_full_state()}
+
+
+@app.post("/admin/online/reset-device", dependencies=[Depends(verify_secret)])
+async def admin_reset_doubao_device() -> Dict[str, Any]:
+    device_manager.reset()
+    return {"ok": True, "message": "已重置豆包虚拟设备缓存，下次识别自动重新注册"}
+
+
+@app.post("/admin/offline/toggle/{model_id}", dependencies=[Depends(verify_secret)])
+async def admin_toggle_offline(model_id: str, request: Request) -> Dict[str, Any]:
+    if model_id not in OFFLINE_CATALOG:
+        raise HTTPException(status_code=404, detail=f"未知离线模型: {model_id}")
+    body = await request.json()
+    enabled = bool(body.get("enabled", False))
+    config_store.toggle_offline_model(model_id, enabled)
+    if not enabled and offline_manager._loaded_model_id == model_id:
+        offline_manager.unload()
+    return {"ok": True, **_full_state()}
+
+
+@app.post("/admin/offline/download/{model_id}", dependencies=[Depends(verify_secret)])
+async def admin_download_offline(model_id: str, request: Request) -> Dict[str, Any]:
+    body = {}
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+    mirror = body.get("mirror") if isinstance(body, dict) else None
+    if mirror is None:
+        mirror = config_store.get().offline.download_mirror
+    try:
+        state = await offline_manager.start_download(model_id=model_id, mirror=mirror or "")
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {"ok": True, "download": state, **_full_state()}
+
+
+@app.post("/admin/offline/preload/{model_id}", dependencies=[Depends(verify_secret)])
+async def admin_preload_offline(model_id: str) -> Dict[str, Any]:
+    cfg = config_store.get()
+    if not cfg.is_model_enabled(f"offline:{model_id}"):
+        raise HTTPException(status_code=400, detail="请先启用该离线模型再预加载")
+    try:
+        await asyncio.to_thread(offline_manager._ensure_loaded, cfg.offline, model_id)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True, **_full_state()}
+
+
+@app.post("/admin/offline/unload", dependencies=[Depends(verify_secret)])
+async def admin_unload_offline() -> Dict[str, Any]:
+    offline_manager.unload()
+    return {"ok": True, **_full_state()}
