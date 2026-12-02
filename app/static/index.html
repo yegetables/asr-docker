@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ASR Ledger — Multi-Model Speech &amp; Corpus Studio</title>
+  <title>语音识别控制台 — 多模型热备与语料工作台</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
@@ -22,9 +22,28 @@
       --ok-soft: rgba(18, 132, 84, 0.10);
       --err: #C63749;
       --err-soft: rgba(198, 55, 73, 0.10);
-      --font-display: 'Archivo', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      --wave-idle: rgba(27, 29, 33, 0.22);
+      --font-display: 'Archivo', 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
+      --font-body: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
       --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #111317;
+      --surface: #181B21;
+      --ink: #F2F3F5;
+      --ink-65: rgba(242, 243, 245, 0.62);
+      --ink-45: rgba(242, 243, 245, 0.42);
+      --ink-03: rgba(255, 255, 255, 0.04);
+      --ink-06: rgba(255, 255, 255, 0.08);
+      --hair: rgba(255, 255, 255, 0.12);
+      --accent: #4D74FF;
+      --accent-soft: rgba(77, 116, 255, 0.16);
+      --ok: #22C58B;
+      --ok-soft: rgba(34, 197, 139, 0.14);
+      --err: #F05A6E;
+      --err-soft: rgba(240, 90, 110, 0.14);
+      --wave-idle: rgba(242, 243, 245, 0.24);
     }
 
     * { box-sizing: border-box; border-radius: 0; }
@@ -182,18 +201,21 @@
   <!-- LOGIN GATE -->
   <div id="loginView" class="login-shell">
     <div class="login-card">
-      <div class="brand" style="margin-bottom: 20px;">
-        <div class="brand-mark"><div class="brand-mark-inner"></div></div>
-        <span class="brand-title">ASR Ledger</span>
-        <span class="brand-sub">CONSOLE GATE</span>
+      <div class="flex-row between" style="margin-bottom: 20px;">
+        <div class="brand">
+          <div class="brand-mark"><div class="brand-mark-inner"></div></div>
+          <span class="brand-title">语音识别控制台</span>
+          <span class="brand-sub">访问验证</span>
+        </div>
+        <button class="btn sm" id="btnThemeLogin" onclick="toggleTheme()">夜间模式</button>
       </div>
       <div class="muted" style="font-size:12.5px; margin-bottom: 18px;">
-        请输入 <code>docker-compose.yml</code> 中设置的 <code>ADMIN_SECRET</code> 环境变量密钥以解锁控制台。
+        请输入 <code>docker-compose.yml</code> 中设置的 <code>ADMIN_SECRET</code> 密钥以解锁（自动持久化保存在 Cookie 中）。
       </div>
-      <label class="fl">ADMIN_SECRET</label>
-      <input id="secretInput" type="password" placeholder="Enter console secret..." onkeydown="if(event.key==='Enter') doLogin()" />
+      <label class="fl">管理员密钥 (ADMIN_SECRET)</label>
+      <input id="secretInput" type="password" placeholder="请输入环境变量密钥..." onkeydown="if(event.key==='Enter') doLogin()" />
       <div class="flex-row between" style="margin-top: 16px;">
-        <button class="btn primary" onclick="doLogin()">UNLOCK CONSOLE</button>
+        <button class="btn primary" onclick="doLogin()">解锁进入</button>
         <span id="loginErr" class="font-mono" style="font-size:11px;color:var(--err);"></span>
       </div>
     </div>
@@ -205,16 +227,17 @@
       <div class="wrap px-page header-inner">
         <div class="brand">
           <div class="brand-mark"><div class="brand-mark-inner"></div></div>
-          <span class="brand-title">ASR Ledger</span>
-          <span class="brand-sub">SPEECH &amp; CORPUS WORKBENCH</span>
+          <span class="brand-title">语音识别控制台</span>
+          <span class="brand-sub">多模型热备与语料工作台</span>
         </div>
         <div class="flex-row">
           <div class="seg" id="mainNav">
-            <button id="nav-overview" class="active" onclick="switchTab('overview')">OVERVIEW</button>
-            <button id="nav-corpus" onclick="switchTab('corpus')">CORPUS STUDIO</button>
-            <button id="nav-plugins" onclick="switchTab('plugins')">PLUGINS</button>
+            <button id="nav-overview" class="active" onclick="switchTab('overview')">总览与路由</button>
+            <button id="nav-corpus" onclick="switchTab('corpus')">语料校对台</button>
+            <button id="nav-plugins" onclick="switchTab('plugins')">插件管理</button>
           </div>
-          <button class="btn" onclick="doLogout()">LOGOUT</button>
+          <button class="btn" id="btnTheme" onclick="toggleTheme()">夜间模式</button>
+          <button class="btn" onclick="doLogout()">退出登录</button>
         </div>
       </div>
     </header>
@@ -225,31 +248,31 @@
       <section class="border-b">
         <div class="wrap kpi-grid">
           <div class="kpi-cell">
-            <div class="kpi-label">Primary Model</div>
+            <div class="kpi-label">主要模型</div>
             <div class="kpi-row">
               <span id="kpiPrimary" class="kpi-val sm tnum">—</span>
-              <span id="kpiPrimaryStatus" class="kpi-delta ok">ACTIVE</span>
+              <span id="kpiPrimaryStatus" class="kpi-delta ok">运行中</span>
             </div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">Fallback Model</div>
+            <div class="kpi-label">备用模型</div>
             <div class="kpi-row">
-              <span id="kpiFallback" class="kpi-val sm tnum">NONE</span>
-              <span id="kpiParallel" class="kpi-delta blue">STANDBY</span>
+              <span id="kpiFallback" class="kpi-val sm tnum">未设置</span>
+              <span id="kpiParallel" class="kpi-delta blue">热备</span>
             </div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">Verified TTS Corpus</div>
+            <div class="kpi-label">已校对 TTS 语料时长</div>
             <div class="kpi-row">
-              <span id="kpiCorpusMin" class="kpi-val tnum">0.0m</span>
-              <span id="kpiCorpusCount" class="kpi-delta ok tnum">0 clips</span>
+              <span id="kpiCorpusMin" class="kpi-val tnum">0.0分</span>
+              <span id="kpiCorpusCount" class="kpi-delta ok tnum">0 条</span>
             </div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">OpenAI API Keys</div>
+            <div class="kpi-label">OpenAI API 密钥</div>
             <div class="kpi-row">
               <span id="kpiKeyCount" class="kpi-val tnum">0</span>
-              <span id="kpiKeyCalls" class="kpi-delta blue tnum">0 calls</span>
+              <span id="kpiKeyCalls" class="kpi-delta blue tnum">0 次调用</span>
             </div>
           </div>
         </div>
@@ -261,21 +284,21 @@
           <!-- Primary / Fallback Routing -->
           <div class="sec-head">
             <h2 class="sec-title">主备路由调度</h2>
-            <span class="sec-meta">1 PRIMARY · 1 OPTIONAL FALLBACK</span>
+            <span class="sec-meta">1 个主要模型 · 1 个可选备用模型</span>
           </div>
           <div class="panel">
             <div class="panel-body">
               <div class="form-grid">
                 <div>
-                  <label class="fl">主要模型 (PRIMARY)</label>
+                  <label class="fl">主要模型（必选）</label>
                   <select id="primarySelect"></select>
                 </div>
                 <div>
-                  <label class="fl">备用模型 (FALLBACK · 可留空)</label>
+                  <label class="fl">备用模型（可不设置）</label>
                   <select id="fallbackSelect"></select>
                 </div>
                 <div>
-                  <label class="fl">超时切备用阈值 (MS)</label>
+                  <label class="fl">超时切备用阈值（毫秒）</label>
                   <input id="fallbackTimeoutMs" type="number" min="500" max="60000" step="100" />
                 </div>
               </div>
@@ -284,7 +307,7 @@
                   <input id="parallelOfflineFallback" type="checkbox" />
                   <span>备用为离线模型时，请求到来同步预跑（超时零等待直出离线结果）</span>
                 </label>
-                <button class="btn primary" onclick="saveRouting()">APPLY ROUTING</button>
+                <button class="btn primary" onclick="saveRouting()">应用主备热切</button>
               </div>
             </div>
           </div>
@@ -293,8 +316,8 @@
           <div class="sec-head">
             <h2 class="sec-title">在线模型池</h2>
             <div class="flex-row">
-              <button class="btn sm" onclick="resetDevice()">RESET DOUBAO DID</button>
-              <button class="btn sm primary" onclick="openNewProviderForm()">+ ADD ONLINE</button>
+              <button class="btn sm" onclick="resetDevice()">重置豆包设备</button>
+              <button class="btn sm primary" onclick="openNewProviderForm()">+ 添加在线模型</button>
             </div>
           </div>
           <div class="panel">
@@ -303,35 +326,35 @@
             <div id="providerEditor" class="hidden" style="padding: 18px; border-top: 2px solid var(--accent); background: var(--bg);">
               <div class="flex-row between" style="margin-bottom: 12px;">
                 <strong id="editorTitle" class="font-display">新增在线模型</strong>
-                <button class="btn sm" onclick="closeProviderEditor()">CLOSE</button>
+                <button class="btn sm" onclick="closeProviderEditor()">关闭</button>
               </div>
               <div class="form-grid">
-                <div><label class="fl">ID</label><input id="ep_id" type="text" /></div>
+                <div><label class="fl">唯一标识 ID</label><input id="ep_id" type="text" /></div>
                 <div><label class="fl">显示名称</label><input id="ep_name" type="text" /></div>
                 <div>
                   <label class="fl">协议类型</label>
                   <select id="ep_type" onchange="toggleProviderTypeFields()">
-                    <option value="openai_compat">openai_compat</option>
-                    <option value="doubao_ime">doubao_ime</option>
-                    <option value="deepgram">deepgram</option>
+                    <option value="openai_compat">OpenAI 兼容接口</option>
+                    <option value="doubao_ime">豆包输入法免费 WS</option>
+                    <option value="deepgram">Deepgram 接口</option>
                   </select>
                 </div>
-                <div><label class="fl">TIMEOUT (MS)</label><input id="ep_timeout" type="number" value="10000" /></div>
+                <div><label class="fl">超时时间（毫秒）</label><input id="ep_timeout" type="number" value="10000" /></div>
               </div>
               <div id="ep_http_fields" class="form-grid" style="margin-top: 10px;">
-                <div><label class="fl">API BASE URL</label><input id="ep_api_base" type="text" placeholder="https://api.siliconflow.cn/v1" /></div>
-                <div><label class="fl">API KEY</label><input id="ep_api_key" type="password" /></div>
-                <div><label class="fl">MODEL</label><input id="ep_model" type="text" /></div>
-                <div><label class="fl">LANGUAGE</label><input id="ep_lang" type="text" placeholder="zh" /></div>
+                <div><label class="fl">接口地址 (API Base)</label><input id="ep_api_base" type="text" placeholder="https://api.siliconflow.cn/v1" /></div>
+                <div><label class="fl">接口密钥 (API Key)</label><input id="ep_api_key" type="password" /></div>
+                <div><label class="fl">模型名称 (Model)</label><input id="ep_model" type="text" /></div>
+                <div><label class="fl">识别语言（可选）</label><input id="ep_lang" type="text" placeholder="zh" /></div>
               </div>
               <div id="ep_doubao_fields" class="form-grid hidden" style="margin-top: 10px;">
-                <div><label class="fl">WS URL</label><input id="ep_ws_url" type="text" /></div>
-                <div><label class="fl">APP KEY</label><input id="ep_app_key" type="text" /></div>
-                <div><label class="fl">FRAME PACE (MS)</label><input id="ep_pace" type="number" value="5" /></div>
+                <div><label class="fl">豆包 WS 地址</label><input id="ep_ws_url" type="text" /></div>
+                <div><label class="fl">App Key</label><input id="ep_app_key" type="text" /></div>
+                <div><label class="fl">发帧间隔（毫秒）</label><input id="ep_pace" type="number" value="5" /></div>
               </div>
               <div class="flex-row between" style="margin-top: 14px;">
                 <label class="check"><input id="ep_enabled" type="checkbox" /> 启用该模型</label>
-                <button class="btn primary" onclick="saveProvider()">SAVE PROVIDER</button>
+                <button class="btn primary" onclick="saveProvider()">保存模型</button>
               </div>
             </div>
           </div>
@@ -340,36 +363,36 @@
           <div class="sec-head">
             <h2 class="sec-title">离线模型池（纯 CPU）</h2>
             <div class="flex-row">
-              <button class="btn sm" onclick="unloadOffline()">UNLOAD RAM</button>
-              <button class="btn sm" onclick="refreshState()">REFRESH</button>
+              <button class="btn sm" onclick="unloadOffline()">释放内存</button>
+              <button class="btn sm" onclick="refreshState()">刷新状态</button>
             </div>
           </div>
           <div class="panel">
             <div class="panel-body border-b" style="background: var(--bg);">
               <div class="form-grid">
                 <div>
-                  <label class="fl">LANGUAGE</label>
+                  <label class="fl">识别语言</label>
                   <select id="offline_language">
-                    <option value="auto">auto</option><option value="zh">zh</option>
-                    <option value="en">en</option><option value="yue">yue</option>
-                    <option value="ja">ja</option><option value="ko">ko</option>
+                    <option value="auto">自动识别</option><option value="zh">中文 (zh)</option>
+                    <option value="en">英文 (en)</option><option value="yue">粤语 (yue)</option>
+                    <option value="ja">日语 (ja)</option><option value="ko">韩语 (ko)</option>
                   </select>
                 </div>
                 <div>
-                  <label class="fl">CPU THREADS</label>
+                  <label class="fl">CPU 线程数</label>
                   <input id="offline_threads" type="number" min="1" max="32" />
                 </div>
                 <div>
-                  <label class="fl">GITHUB MIRROR (可选)</label>
-                  <input id="offline_mirror" type="text" placeholder="https://ghfast.top/" />
+                  <label class="fl">GitHub 下载加速前缀（可选）</label>
+                  <input id="offline_mirror" type="text" placeholder="如 https://ghfast.top/" />
                 </div>
               </div>
               <div class="flex-row between" style="margin-top: 10px;">
                 <div class="flex-row">
                   <label class="check"><input id="offline_itn" type="checkbox" /> 自动标点 (ITN)</label>
-                  <label class="check"><input id="offline_vad" type="checkbox" /> Silero VAD</label>
+                  <label class="check"><input id="offline_vad" type="checkbox" /> Silero VAD 长音频切分</label>
                 </div>
-                <button class="btn sm" onclick="saveGlobalSettings()">SAVE OFFLINE OPTS</button>
+                <button class="btn sm" onclick="saveGlobalSettings()">保存离线参数</button>
               </div>
             </div>
             <div id="offlineList" class="list-divide"></div>
@@ -381,16 +404,16 @@
           <!-- OpenAI API Keys -->
           <div class="sec-head">
             <h2 class="sec-title">OpenAI API 密钥</h2>
-            <span class="sec-meta">POST /V1/AUDIO/TRANSCRIPTIONS</span>
+            <span class="sec-meta">兼容 /v1/audio/transcriptions</span>
           </div>
           <div class="panel">
             <div class="panel-body border-b" style="background: var(--bg);">
               <div class="flex-row between" style="margin-bottom: 10px;">
                 <div id="endpointInfo" class="font-mono" style="font-size:11px; color:var(--accent); word-break:break-all;"></div>
-                <button class="btn sm" onclick="copyText(location.origin + '/v1')">COPY BASE URL</button>
+                <button class="btn sm" onclick="copyText(location.origin + '/v1')">复制接口地址</button>
               </div>
               <div style="border:1px solid var(--hair); background:var(--surface); padding:10px 12px; margin-bottom:12px; font-size:11.5px;">
-                <div class="font-mono muted" style="font-size:10px; letter-spacing:0.14em; margin-bottom:6px;">第三方软件可填 MODEL 名称（点击复制）</div>
+                <div class="font-mono muted" style="font-size:10px; letter-spacing:0.14em; margin-bottom:6px;">第三方软件可填模型名称（点击复制）</div>
                 <div class="flex-row" style="gap:6px; margin-bottom:6px;">
                   <button class="btn sm" onclick="copyText('auto-polish')" title="主备路由 + 去口水词/润色">auto-polish（推荐）</button>
                   <button class="btn sm" onclick="copyText('whisper-1')" title="同 auto-polish，兼容 OpenAI 默认">whisper-1</button>
@@ -404,10 +427,10 @@
               </div>
               <div class="form-grid">
                 <div><label class="fl">备注名称</label><input id="newKeyName" type="text" placeholder="如 CherryStudio" /></div>
-                <div><label class="fl">自定义密钥 (留空自动生成)</label><input id="newKeyValue" type="text" placeholder="sk-asr-..." /></div>
+                <div><label class="fl">自定义密钥（留空自动生成）</label><input id="newKeyValue" type="text" placeholder="sk-asr-..." /></div>
               </div>
               <div style="margin-top: 10px;">
-                <button class="btn primary" onclick="createApiKey()">+ CREATE API KEY</button>
+                <button class="btn primary" onclick="createApiKey()">+ 创建 API 密钥</button>
               </div>
             </div>
             <div id="apiKeyList" class="list-divide"></div>
@@ -416,19 +439,19 @@
           <!-- Two-Stage Polishing -->
           <div class="sec-head">
             <h2 class="sec-title">双层文字润色</h2>
-            <button class="btn sm primary" onclick="saveGlobalSettings()">SAVE POLISH</button>
+            <button class="btn sm primary" onclick="saveGlobalSettings()">保存润色设置</button>
           </div>
           <div class="panel">
             <div class="panel-body">
               <div class="flex-row" style="margin-bottom: 12px;">
                 <label class="check"><input id="polish_rule_clean" type="checkbox" /> 本地规则去口水词（零延迟）</label>
-                <label class="check"><input id="polish_enabled" type="checkbox" /> LLM 深度润色（5s 超时回退）</label>
+                <label class="check"><input id="polish_enabled" type="checkbox" /> LLM 深度润色（5秒超时自动回退）</label>
               </div>
               <div class="form-grid">
-                <div><label class="fl">LLM API BASE</label><input id="polish_api_base" type="text" placeholder="https://.../v1" /></div>
-                <div><label class="fl">LLM API KEY</label><input id="polish_api_key" type="password" /></div>
-                <div><label class="fl">LLM MODEL</label><input id="polish_model" type="text" /></div>
-                <div><label class="fl">TIMEOUT (S) / MIN CHARS</label>
+                <div><label class="fl">润色接口地址</label><input id="polish_api_base" type="text" placeholder="https://.../v1" /></div>
+                <div><label class="fl">润色接口密钥</label><input id="polish_api_key" type="password" /></div>
+                <div><label class="fl">润色模型名称</label><input id="polish_model" type="text" /></div>
+                <div><label class="fl">超时(秒) / 最少润色字数</label>
                   <div class="flex-row" style="flex-wrap:nowrap;">
                     <input id="polish_timeout" type="number" min="2" max="60" />
                     <input id="polish_min_chars" type="number" min="0" max="100" />
@@ -436,11 +459,11 @@
                 </div>
               </div>
               <div style="margin-top: 10px;">
-                <label class="fl">中文 SYSTEM PROMPT</label>
+                <label class="fl">中文润色提示词</label>
                 <textarea id="polish_prompt"></textarea>
               </div>
               <div style="margin-top: 10px;">
-                <label class="fl">ENGLISH SYSTEM PROMPT</label>
+                <label class="fl">英文润色提示词（纯英文自动切换）</label>
                 <textarea id="polish_prompt_en" style="min-height: 64px;"></textarea>
               </div>
             </div>
@@ -449,23 +472,23 @@
           <!-- Live Audio Test -->
           <div class="sec-head">
             <h2 class="sec-title">在线识别测试</h2>
-            <button class="btn sm" onclick="fetchDebugLast()">DEBUG LAST</button>
+            <button class="btn sm" onclick="fetchDebugLast()">查看最近调试</button>
           </div>
           <div class="panel">
             <div class="panel-body">
               <div class="form-grid">
-                <div><label class="fl">音频文件</label><input id="testFile" type="file" accept="audio/*" /></div>
+                <div><label class="fl">上传音频文件</label><input id="testFile" type="file" accept="audio/*" /></div>
                 <div><label class="fl">测试模式</label><select id="testModel"></select></div>
               </div>
               <div style="margin-top: 10px;">
-                <label class="fl">热词 / 上下文 PROMPT</label>
+                <label class="fl">热词 / 上下文提示</label>
                 <input id="testPrompt" type="text" placeholder="可选：专有名词纠偏" />
               </div>
               <div class="flex-row" style="margin-top: 12px;">
-                <button class="btn primary" onclick="runTest()">RUN TRANSCRIBE</button>
-                <button class="btn" id="btnRec" onclick="toggleRecord()">REC MIC</button>
+                <button class="btn primary" onclick="runTest()">开始识别测试</button>
+                <button class="btn" id="btnRec" onclick="toggleRecord()">麦克风录音</button>
               </div>
-              <pre id="testOut" class="codebox">READY.</pre>
+              <pre id="testOut" class="codebox">等待测试...</pre>
             </div>
           </div>
         </div>
@@ -478,31 +501,31 @@
       <section class="border-b">
         <div class="wrap kpi-grid">
           <div class="kpi-cell">
-            <div class="kpi-label">Total Audio Clips</div>
+            <div class="kpi-label">语音总条数</div>
             <div class="kpi-row">
               <span id="cKpiTotal" class="kpi-val tnum">0</span>
-              <span id="cKpiPending" class="kpi-delta blue tnum">0 pending</span>
+              <span id="cKpiPending" class="kpi-delta blue tnum">0 待校对</span>
             </div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">Verified For TTS</div>
+            <div class="kpi-label">已校对（TTS 可用）</div>
             <div class="kpi-row">
               <span id="cKpiVerified" class="kpi-val tnum">0</span>
               <span id="cKpiPct" class="kpi-delta ok tnum">0%</span>
             </div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">Valid TTS Duration</div>
+            <div class="kpi-label">有效 TTS 时长</div>
             <div class="kpi-row">
-              <span id="cKpiVerMin" class="kpi-val tnum">0.0m</span>
-              <span id="cKpiTotMin" class="kpi-delta muted tnum">of 0.0m</span>
+              <span id="cKpiVerMin" class="kpi-val tnum">0.0分</span>
+              <span id="cKpiTotMin" class="kpi-delta muted tnum">共 0.0分</span>
             </div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">Lossless FLAC Disk</div>
+            <div class="kpi-label">无损 FLAC 占用</div>
             <div class="kpi-row">
               <span id="cKpiDisk" class="kpi-val tnum">0.0</span>
-              <span class="kpi-delta muted">MB · HDD</span>
+              <span class="kpi-delta muted">MB · 语料卷</span>
             </div>
           </div>
         </div>
@@ -526,30 +549,30 @@
                   <option value="discarded">已废弃</option>
                 </select>
               </div>
-              <div style="width: 150px;">
+              <div style="width: 155px;">
                 <label class="fl">时长区间</label>
                 <select id="cDurPreset" onchange="loadCorpusItems()">
                   <option value="">全部时长</option>
-                  <option value="2-15">2s–15s (TTS 黄金段)</option>
-                  <option value="1-30">1s–30s</option>
+                  <option value="2-15">2–15秒 (TTS 黄金段)</option>
+                  <option value="1-30">1–30秒</option>
                 </select>
               </div>
-              <button class="btn" style="align-self:flex-end;" onclick="loadCorpusItems()">FILTER</button>
+              <button class="btn" style="align-self:flex-end;" onclick="loadCorpusItems()">筛选</button>
             </div>
 
             <!-- Batch Find & Replace (HaoOne style) -->
             <div class="flex-row">
               <div style="width: 120px;"><label class="fl">批量查找</label><input id="cFind" type="text" placeholder="错词" /></div>
               <div style="width: 120px;"><label class="fl">替换为</label><input id="cReplace" type="text" placeholder="正确词" /></div>
-              <button class="btn" style="align-self:flex-end;" onclick="doBatchReplace()">REPLACE ALL</button>
+              <button class="btn" style="align-self:flex-end;" onclick="doBatchReplace()">批量替换</button>
             </div>
 
             <!-- Export buttons -->
             <div class="flex-row" style="align-self:flex-end;">
-              <button class="btn" onclick="exportSub('srt')">EXPORT SRT</button>
+              <button class="btn" onclick="exportSub('srt')">导出 SRT</button>
               <button class="btn" onclick="exportSub('vtt')">VTT</button>
               <button class="btn" onclick="exportSub('txt')">TXT</button>
-              <button class="btn primary" onclick="exportTtsZip()">EXPORT TTS ZIP</button>
+              <button class="btn primary" onclick="exportTtsZip()">导出 TTS 语料包</button>
             </div>
           </div>
         </div>
@@ -558,18 +581,18 @@
         <div class="col-3">
           <div class="sec-head">
             <h2 class="sec-title">日期批次</h2>
-            <span class="sec-meta">BY DAY</span>
+            <span class="sec-meta">按天归档</span>
           </div>
           <div class="panel" id="dayList"></div>
 
           <div class="sec-head">
             <h2 class="sec-title">TTS 导出参数</h2>
-            <span class="sec-meta">GPT-SOVITS / FISH</span>
+            <span class="sec-meta">GPT-SoVITS / Fish</span>
           </div>
           <div class="panel">
             <div class="panel-body">
               <div style="margin-bottom: 10px;">
-                <label class="fl">说话人名称 (SPEAKER)</label>
+                <label class="fl">说话人名称</label>
                 <input id="ttsSpeaker" type="text" value="me" />
               </div>
               <div style="margin-bottom: 10px;">
@@ -582,7 +605,7 @@
                 </select>
               </div>
               <div class="muted" style="font-size:11.5px;">
-                导出 ZIP 包含 <code>wavs/*.wav</code> + <code>tts.list</code> + <code>metadata.jsonl</code>，默认仅打包「已校对」状态语料（若当前筛选了状态则按筛选导出）。
+                导出 ZIP 包含 <code>wavs/*.wav</code> + <code>tts.list</code> + <code>metadata.jsonl</code>，默认仅打包「已校对」状态语料。
               </div>
             </div>
           </div>
@@ -592,7 +615,7 @@
         <div class="col-9">
           <div class="sec-head">
             <h2 class="sec-title">字幕与语音校对列表</h2>
-            <span class="sec-meta">SPACE 播放 · CTRL+ENTER 保存标绿并跳下一句</span>
+            <span class="sec-meta">空格 播放/暂停 · Ctrl+Enter 保存标绿并跳下一句</span>
           </div>
           <div class="panel" id="corpusList">
             <div class="panel-body muted">暂无录音语料。通过 OpenAI 接口或「在线识别测试」发一条语音即可自动无损入库。</div>
@@ -604,10 +627,10 @@
       <div class="wave-dock">
         <div class="wave-dock-inner">
           <div class="flex-row">
-            <button class="btn sm" onclick="playStep(-1)">PREV</button>
-            <button class="btn sm primary" id="btnWavePlay" onclick="toggleWavePlay()">PLAY</button>
-            <button class="btn sm" onclick="playStep(1)">NEXT</button>
-            <button class="btn sm" id="btnLoop" onclick="toggleLoop()">LOOP: OFF</button>
+            <button class="btn sm" onclick="playStep(-1)">上一句</button>
+            <button class="btn sm primary" id="btnWavePlay" onclick="toggleWavePlay()">播放</button>
+            <button class="btn sm" onclick="playStep(1)">下一句</button>
+            <button class="btn sm" id="btnLoop" onclick="toggleLoop()">循环: 关</button>
             <select id="playSpeed" style="width:74px;padding:4px 6px;font-family:var(--font-mono);font-size:11px;" onchange="updatePlaySpeed()">
               <option value="0.75">0.75x</option>
               <option value="1" selected>1.0x</option>
@@ -627,7 +650,7 @@
         <div class="col-12">
           <div class="sec-head">
             <h2 class="sec-title">已安装插件</h2>
-            <span class="sec-meta">EXTENSIBLE PLUGIN REGISTRY</span>
+            <span class="sec-meta">插件注册表</span>
           </div>
           <div class="panel">
             <div id="pluginList" class="list-divide"></div>
@@ -638,8 +661,8 @@
 
     <footer>
       <div class="wrap footer-inner">
-        <span>ASR LEDGER · MULTI-MODEL &amp; CORPUS STUDIO · V0.2.0</span>
-        <span id="footerMeta" class="tnum">READY</span>
+        <span>语音识别控制台 · 多模型热备与语料工作台 · v0.2.2</span>
+        <span id="footerMeta" class="tnum">就绪</span>
       </div>
     </footer>
   </div>
@@ -647,8 +670,34 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    const KEY_STORAGE = "asr_ledger_admin_secret";
+    const COOKIE_NAME = "asr_admin_secret";
+    const THEME_COOKIE = "asr_theme";
     let currentState = null;
+
+    function getCookie(name) {
+      const m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)"));
+      return m ? decodeURIComponent(m[1]) : "";
+    }
+    function setCookie(name, val) {
+      document.cookie = `${name}=${encodeURIComponent(val)}; Path=/; Max-Age=315360000; SameSite=Lax`;
+    }
+    function applyTheme(theme) {
+      const t = theme === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", t);
+      const label = t === "dark" ? "日间模式" : "夜间模式";
+      const b1 = document.getElementById("btnTheme");
+      const b2 = document.getElementById("btnThemeLogin");
+      if (b1) b1.textContent = label;
+      if (b2) b2.textContent = label;
+      if (typeof drawWaveform === "function") drawWaveform();
+    }
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute("data-theme") || "light";
+      const next = cur === "dark" ? "light" : "dark";
+      setCookie(THEME_COOKIE, next);
+      applyTheme(next);
+    }
+    applyTheme(getCookie(THEME_COOKIE) || "light");
     let pollTimer = null;
     let mediaRecorder = null;
     let recChunks = [];
@@ -663,7 +712,11 @@
     let waveRaf = null;
     let audioBlobCache = {};
 
-    function getSecret() { return sessionStorage.getItem(KEY_STORAGE) || ""; }
+    function getSecret() { return getCookie(COOKIE_NAME); }
+    function setSecretCookie(val) { setCookie(COOKIE_NAME, val); }
+    function clearSecretCookie() {
+      document.cookie = `${COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`;
+    }
     function toast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
@@ -673,10 +726,11 @@
     }
 
     async function api(path, opts = {}) {
-      const headers = Object.assign({ "X-Admin-Secret": getSecret() }, opts.headers || {});
-      const resp = await fetch(path, Object.assign({}, opts, { headers }));
+      const sec = getSecret();
+      const headers = Object.assign(sec ? { "X-Admin-Secret": sec } : {}, opts.headers || {});
+      const resp = await fetch(path, Object.assign({ credentials: "same-origin" }, opts, { headers }));
       if (resp.status === 401) {
-        sessionStorage.removeItem(KEY_STORAGE);
+        clearSecretCookie();
         showLogin("密钥无效或已过期");
         throw new Error("Unauthorized");
       }
@@ -696,7 +750,7 @@
     async function doLogin() {
       const val = document.getElementById("secretInput").value.trim();
       if (!val) return;
-      sessionStorage.setItem(KEY_STORAGE, val);
+      setSecretCookie(val);
       try {
         await api("/admin/auth/verify", { method: "POST" });
         document.getElementById("loginView").classList.add("hidden");
@@ -708,7 +762,11 @@
       } catch (e) { showLogin("ERROR: " + e.message); }
     }
 
-    function doLogout() { sessionStorage.removeItem(KEY_STORAGE); showLogin(); }
+    async function doLogout() {
+      clearSecretCookie();
+      try { await fetch("/admin/auth/logout", { method: "POST", credentials: "same-origin" }); } catch {}
+      showLogin();
+    }
 
     function switchTab(tab) {
       ["overview", "corpus", "plugins"].forEach(t => {
@@ -743,21 +801,21 @@
       const opts = enabledModelOptions(data);
 
       // KPI Strip
-      document.getElementById("kpiPrimary").textContent = c.routing.primary_model || "UNSET";
-      document.getElementById("kpiPrimaryStatus").textContent = c.routing.primary_model ? "ACTIVE" : "REQUIRED";
+      document.getElementById("kpiPrimary").textContent = c.routing.primary_model || "未设置";
+      document.getElementById("kpiPrimaryStatus").textContent = c.routing.primary_model ? "运行中" : "需设置";
       document.getElementById("kpiPrimaryStatus").className = "kpi-delta " + (c.routing.primary_model ? "ok" : "err");
 
-      document.getElementById("kpiFallback").textContent = c.routing.fallback_model || "NONE";
+      document.getElementById("kpiFallback").textContent = c.routing.fallback_model || "未设置";
       document.getElementById("kpiParallel").textContent =
         c.routing.fallback_model && c.routing.parallel_offline_fallback && c.routing.fallback_model.startsWith("offline:")
-          ? `PARALLEL · ${c.routing.fallback_timeout_ms}ms`
-          : (c.routing.fallback_model ? `TIMEOUT · ${c.routing.fallback_timeout_ms}ms` : "DISABLED");
+          ? `同步预跑 · ${c.routing.fallback_timeout_ms}ms`
+          : (c.routing.fallback_model ? `超时切备 · ${c.routing.fallback_timeout_ms}ms` : "已关闭");
 
       const keys = c.api_keys || [];
       const enabledKeys = keys.filter(k => k.enabled).length;
       const totalCalls = keys.reduce((s, k) => s + (k.usage_count || 0), 0);
       document.getElementById("kpiKeyCount").textContent = enabledKeys;
-      document.getElementById("kpiKeyCalls").textContent = `${totalCalls} calls`;
+      document.getElementById("kpiKeyCalls").textContent = `${totalCalls} 次调用`;
 
       // Routing selects
       const pSel = document.getElementById("primarySelect");
@@ -823,19 +881,19 @@
       keys.forEach(k => {
         const div = document.createElement("div");
         div.className = "row-item" + (!k.enabled ? " is-disabled" : "");
-        const lastUsed = k.last_used_at ? new Date(k.last_used_at * 1000).toLocaleString() : "NEVER";
+        const lastUsed = k.last_used_at ? new Date(k.last_used_at * 1000).toLocaleString() : "未使用";
         div.innerHTML = `
           <div class="flex-row between">
             <div>
               <strong class="font-display">${k.name}</strong>
-              <span class="tag ${k.enabled ? 'ok' : ''}" style="margin-left:6px;">${k.enabled ? 'ON' : 'OFF'}</span>
-              <span class="tag blue tnum" style="margin-left:4px;">${k.usage_count || 0} CALLS</span>
-              <div class="font-mono muted" style="font-size:11px; margin-top:4px; word-break:break-all;">${k.key} · LAST: ${lastUsed}</div>
+              <span class="tag ${k.enabled ? 'ok' : ''}" style="margin-left:6px;">${k.enabled ? '启用' : '停用'}</span>
+              <span class="tag blue tnum" style="margin-left:4px;">${k.usage_count || 0} 次</span>
+              <div class="font-mono muted" style="font-size:11px; margin-top:4px; word-break:break-all;">${k.key} · 最近: ${lastUsed}</div>
             </div>
             <div class="flex-row">
-              <button class="btn sm" onclick="copyText('${k.key}')">COPY</button>
-              <button class="btn sm" onclick="toggleApiKey('${k.id}', ${!k.enabled})">${k.enabled ? 'DISABLE' : 'ENABLE'}</button>
-              <button class="btn sm err" onclick="deleteApiKey('${k.id}')">DEL</button>
+              <button class="btn sm" onclick="copyText('${k.key}')">复制</button>
+              <button class="btn sm" onclick="toggleApiKey('${k.id}', ${!k.enabled})">${k.enabled ? '停用' : '启用'}</button>
+              <button class="btn sm err" onclick="deleteApiKey('${k.id}')">删除</button>
             </div>
           </div>`;
         box.appendChild(div);
@@ -853,22 +911,22 @@
         div.className = "row-item" + (isPrimary ? " is-primary" : isFallback ? " is-fallback" : "") + (!p.enabled ? " is-disabled" : "");
         const detail = p.type === "doubao_ime"
           ? `WS: ${p.ws_url}`
-          : `${p.api_base || "(NO URL)"} · ${p.model || "default"}`;
+          : `${p.api_base || "(未填地址)"} · ${p.model || "默认"}`;
         div.innerHTML = `
           <div class="flex-row between">
             <div>
               <strong class="font-display">${p.name}</strong>
               <span class="tag" style="margin-left:6px;">${p.type}</span>
-              ${isPrimary ? '<span class="tag ok" style="margin-left:4px;">PRIMARY</span>' : ''}
-              ${isFallback ? '<span class="tag blue" style="margin-left:4px;">FALLBACK</span>' : ''}
+              ${isPrimary ? '<span class="tag ok" style="margin-left:4px;">主要模型</span>' : ''}
+              ${isFallback ? '<span class="tag blue" style="margin-left:4px;">备用模型</span>' : ''}
               <div class="font-mono muted" style="font-size:11px; margin-top:4px;">${ref} · ${detail}</div>
             </div>
             <div class="flex-row">
-              <button class="btn sm ${p.enabled ? '' : 'ok'}" onclick="toggleOnline('${p.id}', ${!p.enabled})">${p.enabled ? 'DISABLE' : 'ENABLE'}</button>
-              <button class="btn sm ok" ${(!p.enabled || isPrimary) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'primary')">PRIMARY</button>
-              <button class="btn sm" ${(!p.enabled || isFallback) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'fallback')">FALLBACK</button>
-              <button class="btn sm" onclick="editProvider('${p.id}')">EDIT</button>
-              <button class="btn sm err" onclick="deleteProvider('${p.id}')">DEL</button>
+              <button class="btn sm ${p.enabled ? '' : 'ok'}" onclick="toggleOnline('${p.id}', ${!p.enabled})">${p.enabled ? '停用' : '启用'}</button>
+              <button class="btn sm ok" ${(!p.enabled || isPrimary) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'primary')">设为主</button>
+              <button class="btn sm" ${(!p.enabled || isFallback) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'fallback')">设为备</button>
+              <button class="btn sm" onclick="editProvider('${p.id}')">编辑</button>
+              <button class="btn sm err" onclick="deleteProvider('${p.id}')">删除</button>
             </div>
           </div>`;
         box.appendChild(div);
@@ -890,19 +948,19 @@
           <div class="flex-row between">
             <div>
               <strong class="font-display">${m.name}</strong>
-              ${m.is_primary ? '<span class="tag ok" style="margin-left:6px;">PRIMARY</span>' : ''}
-              ${m.is_fallback ? '<span class="tag blue" style="margin-left:6px;">FALLBACK</span>' : ''}
-              ${m.loaded ? '<span class="tag blue" style="margin-left:4px;">IN RAM</span>' : ''}
-              <span class="tag ${m.ready ? 'ok' : ''}" style="margin-left:4px;">${m.ready ? `READY ${m.disk_mb}MB` : m.size_hint}</span>
+              ${m.is_primary ? '<span class="tag ok" style="margin-left:6px;">主要模型</span>' : ''}
+              ${m.is_fallback ? '<span class="tag blue" style="margin-left:6px;">备用模型</span>' : ''}
+              ${m.loaded ? '<span class="tag blue" style="margin-left:4px;">已加载内存</span>' : ''}
+              <span class="tag ${m.ready ? 'ok' : ''}" style="margin-left:4px;">${m.ready ? `已就绪 ${m.disk_mb}MB` : m.size_hint}</span>
               <div class="muted" style="font-size:12px; margin-top:4px;">${m.description}</div>
               <div class="font-mono muted" style="font-size:10.5px; margin-top:2px;">${m.ref} · ${m.dir}</div>
             </div>
             <div class="flex-row">
-              <button class="btn sm ${m.enabled ? '' : 'ok'}" onclick="toggleOffline('${m.id}', ${!m.enabled})">${m.enabled ? 'DISABLE' : 'ENABLE'}</button>
-              <button class="btn sm ok" ${(!m.enabled || m.is_primary) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'primary')">PRIMARY</button>
-              <button class="btn sm" ${(!m.enabled || m.is_fallback) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'fallback')">FALLBACK</button>
-              <button class="btn sm primary" ${downloading ? 'disabled' : ''} onclick="downloadOffline('${m.id}')">${m.ready ? 'RE-DL' : 'DOWNLOAD'}</button>
-              ${m.ready && m.enabled ? `<button class="btn sm" onclick="preloadOffline('${m.id}')">LOAD</button>` : ''}
+              <button class="btn sm ${m.enabled ? '' : 'ok'}" onclick="toggleOffline('${m.id}', ${!m.enabled})">${m.enabled ? '停用' : '启用'}</button>
+              <button class="btn sm ok" ${(!m.enabled || m.is_primary) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'primary')">设为主</button>
+              <button class="btn sm" ${(!m.enabled || m.is_fallback) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'fallback')">设为备</button>
+              <button class="btn sm primary" ${downloading ? 'disabled' : ''} onclick="downloadOffline('${m.id}')">${m.ready ? '重下' : '下载'}</button>
+              ${m.ready && m.enabled ? `<button class="btn sm" onclick="preloadOffline('${m.id}')">预加载</button>` : ''}
             </div>
           </div>
           ${(downloading || dl.status === 'error' || dl.status === 'ready') ? `
@@ -928,12 +986,12 @@
             <div>
               <strong class="font-display" style="font-size:15px;">${p.name}</strong>
               <span class="tag" style="margin-left:8px;">v${p.version}</span>
-              <span class="tag ${p.enabled ? 'ok' : ''}" style="margin-left:4px;">${p.enabled ? 'ENABLED' : 'DISABLED'}</span>
+              <span class="tag ${p.enabled ? 'ok' : ''}" style="margin-left:4px;">${p.enabled ? '已启用' : '已停用'}</span>
               <div class="muted" style="margin-top:5px;">${p.description}</div>
-              <div class="font-mono muted" style="font-size:11px; margin-top:4px;">ID: ${p.id} · API: /plugins/${p.id}/*</div>
+              <div class="font-mono muted" style="font-size:11px; margin-top:4px;">ID: ${p.id} · 接口: /plugins/${p.id}/*</div>
             </div>
             <button class="btn ${p.enabled ? '' : 'primary'}" onclick="togglePlugin('${p.id}', ${!p.enabled})">
-              ${p.enabled ? 'DISABLE PLUGIN' : 'ENABLE PLUGIN'}
+              ${p.enabled ? '停用插件' : '启用插件'}
             </button>
           </div>`;
         box.appendChild(div);
@@ -1169,17 +1227,17 @@
     async function refreshCorpusStats() {
       try {
         const s = await api("/plugins/corpus_studio/stats");
-        document.getElementById("kpiCorpusMin").textContent = s.verified_minutes.toFixed(1) + "m";
-        document.getElementById("kpiCorpusCount").textContent = `${s.verified_count} / ${s.total_count} clips`;
+        document.getElementById("kpiCorpusMin").textContent = s.verified_minutes.toFixed(1) + "分";
+        document.getElementById("kpiCorpusCount").textContent = `${s.verified_count} / ${s.total_count} 条`;
         document.getElementById("cKpiTotal").textContent = s.total_count;
-        document.getElementById("cKpiPending").textContent = `${s.pending_count} pending`;
+        document.getElementById("cKpiPending").textContent = `${s.pending_count} 待校对`;
         document.getElementById("cKpiVerified").textContent = s.verified_count;
         const pct = s.total_count ? Math.round((s.verified_count / s.total_count) * 100) : 0;
         document.getElementById("cKpiPct").textContent = pct + "%";
-        document.getElementById("cKpiVerMin").textContent = s.verified_minutes.toFixed(1) + "m";
-        document.getElementById("cKpiTotMin").textContent = `of ${s.total_minutes.toFixed(1)}m`;
+        document.getElementById("cKpiVerMin").textContent = s.verified_minutes.toFixed(1) + "分";
+        document.getElementById("cKpiTotMin").textContent = `共 ${s.total_minutes.toFixed(1)}分`;
         document.getElementById("cKpiDisk").textContent = s.disk_mb.toFixed(1);
-        document.getElementById("footerMeta").textContent = `CORPUS: ${s.corpus_dir} · ${s.total_count} RECORDS · ${s.disk_mb} MB`;
+        document.getElementById("footerMeta").textContent = `语料目录: ${s.corpus_dir} · 共 ${s.total_count} 条 · ${s.disk_mb} MB`;
 
         const dayBox = document.getElementById("dayList");
         dayBox.innerHTML = `<button class="day-btn ${selectedDay === '' ? 'active' : ''}" onclick="selectDay('')">
@@ -1376,7 +1434,7 @@
       audioEl.loop = loopEnabled;
       if (autoplay) {
         audioEl.play().catch(() => {});
-        document.getElementById("btnWavePlay").textContent = "PAUSE";
+        document.getElementById("btnWavePlay").textContent = "暂停";
       }
       startWaveLoop();
     }
@@ -1415,12 +1473,15 @@
       const prog = audioEl.duration ? (audioEl.currentTime / audioEl.duration) : 0;
       const n = wavePeaks.length || 120;
       const bw = w / n;
+      const cs = getComputedStyle(document.documentElement);
+      const accentColor = cs.getPropertyValue("--accent").trim() || "#2D5BFF";
+      const idleColor = cs.getPropertyValue("--wave-idle").trim() || "rgba(27,29,33,0.22)";
       for (let i = 0; i < n; i++) {
         const amp = wavePeaks.length ? Math.max(0.08, wavePeaks[i]) : 0.12;
         const bh = amp * (h - 10);
         const x = i * bw;
         const y = (h - bh) / 2;
-        ctx.fillStyle = (i / n) <= prog ? "#2D5BFF" : "rgba(27,29,33,0.22)";
+        ctx.fillStyle = (i / n) <= prog ? accentColor : idleColor;
         ctx.fillRect(x, y, Math.max(1, bw - 1.5), bh);
       }
       const fmtT = s => {
@@ -1441,7 +1502,7 @@
     }
 
     audioEl.addEventListener("ended", () => {
-      document.getElementById("btnWavePlay").textContent = "PLAY";
+      document.getElementById("btnWavePlay").textContent = "播放";
       drawWaveform();
     });
     document.getElementById("waveCanvas").addEventListener("click", e => {
@@ -1453,8 +1514,8 @@
 
     function toggleWavePlay() {
       if (currentPlayIndex < 0 && corpusItems.length) { playClip(0, true); return; }
-      if (audioEl.paused) { audioEl.play().catch(() => {}); document.getElementById("btnWavePlay").textContent = "PAUSE"; startWaveLoop(); }
-      else { audioEl.pause(); document.getElementById("btnWavePlay").textContent = "PLAY"; }
+      if (audioEl.paused) { audioEl.play().catch(() => {}); document.getElementById("btnWavePlay").textContent = "暂停"; startWaveLoop(); }
+      else { audioEl.pause(); document.getElementById("btnWavePlay").textContent = "播放"; }
     }
     function playStep(delta) {
       if (!corpusItems.length) return;
@@ -1464,7 +1525,7 @@
     function toggleLoop() {
       loopEnabled = !loopEnabled;
       audioEl.loop = loopEnabled;
-      document.getElementById("btnLoop").textContent = loopEnabled ? "LOOP: ON" : "LOOP: OFF";
+      document.getElementById("btnLoop").textContent = loopEnabled ? "循环: 开" : "循环: 关";
     }
     function updatePlaySpeed() { audioEl.playbackRate = Number(document.getElementById("playSpeed").value); }
 

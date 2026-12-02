@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
 from app.config import OnlineProviderConfig, config_store, get_admin_secret
@@ -43,14 +43,19 @@ def _extract_token(authorization: Optional[str], x_admin_secret: Optional[str]) 
     return ""
 
 
+ADMIN_COOKIE_NAME = "asr_admin_secret"
+COOKIE_MAX_AGE = 10 * 365 * 24 * 3600  # 10 years
+
+
 def verify_admin(
     authorization: Optional[str] = Header(default=None),
     x_admin_secret: Optional[str] = Header(default=None),
+    asr_admin_secret: Optional[str] = Cookie(default=None),
 ) -> None:
     expected = get_admin_secret()
     if not expected:
         raise HTTPException(status_code=503, detail="服务端未设置 ADMIN_SECRET 环境变量，拒绝访问控制台")
-    provided = _extract_token(authorization, x_admin_secret)
+    provided = _extract_token(authorization, x_admin_secret) or (asr_admin_secret or "").strip()
     if not provided or not secrets.compare_digest(provided, expected):
         raise HTTPException(status_code=401, detail="控制台密钥无效或未提供")
 
@@ -190,7 +195,28 @@ def _full_state() -> Dict[str, Any]:
 
 
 @app.post("/admin/auth/verify", dependencies=[Depends(verify_admin)])
-async def admin_verify() -> Dict[str, Any]:
+async def admin_verify(
+    response: Response,
+    authorization: Optional[str] = Header(default=None),
+    x_admin_secret: Optional[str] = Header(default=None),
+    asr_admin_secret: Optional[str] = Cookie(default=None),
+) -> Dict[str, Any]:
+    token = _extract_token(authorization, x_admin_secret) or (asr_admin_secret or "").strip()
+    if token:
+        response.set_cookie(
+            key=ADMIN_COOKIE_NAME,
+            value=token,
+            max_age=COOKIE_MAX_AGE,
+            path="/",
+            samesite="lax",
+            httponly=False,
+        )
+    return {"ok": True}
+
+
+@app.post("/admin/auth/logout")
+async def admin_logout(response: Response) -> Dict[str, Any]:
+    response.delete_cookie(key=ADMIN_COOKIE_NAME, path="/")
     return {"ok": True}
 
 
