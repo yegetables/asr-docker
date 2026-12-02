@@ -36,3 +36,12 @@ curl http://127.0.0.1:8000/v1/audio/transcriptions \
 - `auto-raw`：按当前「主要模型 → 备用模型」识别，不润色
 - `doubao-structured`：长语音结构化整理
 - 也可直接传已启用的单模型标识（如 `online:doubao-ime-free`、`offline:sensevoice-int8`）
+
+## 参考项目与致谢
+
+本项目在协议实现、主备调度与润色体验设计上参考了以下开源项目与社区分享：
+
+- [J3n5en/voicekey](https://github.com/J3n5en/voicekey)：豆包输入法免费在线 WebSocket + Opus 协议及设备注册逻辑参考
+- [quanru/doubao-say](https://github.com/quanru/doubao-say)：Deepgram 渠道、中/英文独立润色 Prompt 及 5 秒超时自动回退原文机制参考
+- [sayany（V2EX #1206174）](https://www.v2ex.com/t/1206174)：豆包在线 + SenseVoiceSmall 本地离线双模型组合思路参考
+- [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)：纯 CPU 离线推理引擎及 SenseVoiceSmall / Paraformer / Whisper INT8 / Silero VAD 模型资源
