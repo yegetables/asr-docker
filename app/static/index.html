@@ -3,281 +3,657 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>语音识别主备控制台</title>
+  <title>ASR Ledger — Multi-Model Speech &amp; Corpus Studio</title>
   <style>
+    @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
     :root {
-      --bg: #0f172a; --card: #1e293b; --subcard: #131c31; --border: #334155;
-      --text: #f1f5f9; --muted: #94a3b8; --primary: #3b82f6;
-      --primary-hover: #2563eb; --ok: #10b981; --warn: #f59e0b; --err: #ef4444;
+      --bg: #FAFAF7;
+      --surface: #FFFFFF;
+      --ink: #1B1D21;
+      --ink-65: rgba(27, 29, 33, 0.65);
+      --ink-45: rgba(27, 29, 33, 0.45);
+      --ink-03: rgba(27, 29, 33, 0.03);
+      --ink-06: rgba(27, 29, 33, 0.06);
+      --hair: rgba(27, 29, 33, 0.12);
+      --accent: #2D5BFF;
+      --accent-soft: rgba(45, 91, 255, 0.09);
+      --ok: #128454;
+      --ok-soft: rgba(18, 132, 84, 0.10);
+      --err: #C63749;
+      --err-soft: rgba(198, 55, 73, 0.10);
+      --font-display: 'Archivo', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
-    .container { max-width: 1020px; margin: 0 auto; padding: 24px 16px 64px; }
-    h1 { font-size: 22px; margin: 0 0 6px; }
-    h2 { font-size: 16px; margin: 0 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
-    .item-card { background: var(--subcard); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
-    .item-card.primary { border-color: var(--ok); box-shadow: 0 0 0 1px rgba(16,185,129,.35); }
-    .item-card.fallback { border-color: var(--primary); box-shadow: 0 0 0 1px rgba(59,130,246,.35); }
-    .item-card.disabled { opacity: 0.65; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-    input[type="text"], input[type="password"], input[type="number"], select, textarea {
-      width: 100%; background: #0b1220; color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 7px 10px; font-size: 13px; outline: none;
-    }
-    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
-    textarea { min-height: 88px; resize: vertical; font-family: inherit; }
-    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .between { justify-content: space-between; }
-    .btn {
-      background: var(--primary); color: #fff; border: none; border-radius: 8px;
-      padding: 6px 12px; font-size: 12.5px; font-weight: 500; cursor: pointer;
-    }
-    .btn:hover { background: var(--primary-hover); }
-    .btn.sec { background: #334155; }
-    .btn.sec:hover { background: #475569; }
-    .btn.ok { background: var(--ok); }
-    .btn.err { background: var(--err); }
-    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-    .badge.ok { background: rgba(16,185,129,.18); color: #34d399; }
-    .badge.warn { background: rgba(245,158,11,.18); color: #fbbf24; }
-    .badge.blue { background: rgba(59,130,246,.2); color: #60a5fa; }
-    .badge.muted { background: rgba(148,163,184,.18); color: #94a3b8; }
-    .check { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text); cursor: pointer; }
-    .check input { width: auto; }
-    .progress { width: 100%; height: 7px; background: #0b1220; border-radius: 999px; overflow: hidden; margin-top: 6px; }
-    .progress > div { height: 100%; background: var(--primary); width: 0%; transition: width .3s; }
-    pre { background: #0b1220; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; overflow: auto; max-height: 280px; margin: 10px 0 0; }
+
+    * { box-sizing: border-box; border-radius: 0; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); -webkit-font-smoothing: antialiased; font-size: 13px; line-height: 1.5; }
+
+    .font-display { font-family: var(--font-display); }
+    .font-mono { font-family: var(--font-mono); }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--ink-65); }
     .hidden { display: none !important; }
-    .toast { position: fixed; right: 20px; bottom: 20px; background: #1e293b; border: 1px solid var(--primary); padding: 10px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.45); z-index: 99; }
-    .login-box { max-width: 400px; margin: 120px auto; }
-    .endpoint-box { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #93c5fd; background: #0b1220; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); }
+
+    .wrap { max-width: 1440px; margin: 0 auto; }
+    .px-page { padding-left: 32px; padding-right: 32px; }
+    @media (max-width: 768px) { .px-page { padding-left: 16px; padding-right: 16px; } }
+
+    .border-b { border-bottom: 1px solid var(--hair); }
+    .border-t { border-top: 1px solid var(--hair); }
+    .border-all { border: 1px solid var(--hair); }
+
+    /* Header */
+    header { background: var(--bg); position: sticky; top: 0; z-index: 40; }
+    .header-inner { min-height: 64px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; padding-bottom: 10px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark { width: 20px; height: 20px; background: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .brand-mark-inner { width: 8px; height: 8px; background: var(--bg); }
+    .brand-title { font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
+    .brand-sub { font-family: var(--font-mono); font-size: 11px; color: var(--ink-65); border-left: 1px solid var(--hair); padding-left: 12px; letter-spacing: 0.08em; }
+
+    /* Segmented controls & Buttons */
+    .seg { display: inline-flex; align-items: stretch; }
+    .seg > button { border: 1px solid var(--hair); border-right: none; background: transparent; color: var(--ink); font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; padding: 7px 14px; cursor: pointer; transition: background .15s, color .15s; text-transform: uppercase; }
+    .seg > button:last-child { border-right: 1px solid var(--hair); }
+    .seg > button:hover { background: var(--ink-03); }
+    .seg > button.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+    .btn { border: 1px solid var(--hair); background: var(--surface); color: var(--ink); font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; padding: 7px 13px; cursor: pointer; transition: background .15s, border-color .15s, color .15s; text-transform: uppercase; white-space: nowrap; }
+    .btn:hover:not(:disabled) { background: var(--ink-03); border-color: rgba(27,29,33,0.3); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: #1E46E0; }
+    .btn.ok { border-color: var(--ok); color: var(--ok); background: var(--surface); }
+    .btn.ok:hover:not(:disabled) { background: var(--ok-soft); }
+    .btn.ok.solid { background: var(--ok); color: #fff; }
+    .btn.err { border-color: var(--err); color: var(--err); background: var(--surface); }
+    .btn.err:hover:not(:disabled) { background: var(--err-soft); }
+    .btn.sm { padding: 4px 9px; font-size: 10px; }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .kpi-cell { padding: 24px 32px; border-right: 1px solid var(--hair); }
+    .kpi-cell:last-child { border-right: none; }
+    .kpi-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.18em; color: var(--ink-65); text-transform: uppercase; }
+    .kpi-row { margin-top: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+    .kpi-val { font-family: var(--font-mono); font-weight: 500; font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; word-break: break-all; }
+    .kpi-val.sm { font-size: 20px; line-height: 1.15; }
+    .kpi-delta { font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .kpi-delta.ok { color: var(--ok); }
+    .kpi-delta.err { color: var(--err); }
+    .kpi-delta.blue { color: var(--accent); }
+    @media (max-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .kpi-cell { border-bottom: 1px solid var(--hair); padding: 18px 20px; }
+    }
+
+    /* Main 12-col Grid */
+    .main-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 36px; padding-top: 32px; padding-bottom: 96px; }
+    .col-7 { grid-column: span 7; }
+    .col-5 { grid-column: span 5; }
+    .col-3 { grid-column: span 3; }
+    .col-9 { grid-column: span 9; }
+    .col-12 { grid-column: span 12; }
+    @media (max-width: 1180px) {
+      .col-7, .col-5, .col-3, .col-9 { grid-column: span 12; }
+      .main-grid { gap: 24px; }
+    }
+
+    /* Sections & Boxes */
+    .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .sec-title { font-family: var(--font-display); font-weight: 600; font-size: 18px; letter-spacing: -0.02em; margin: 0; }
+    .sec-meta { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.16em; color: var(--ink-65); text-transform: uppercase; }
+
+    .panel { background: var(--surface); border: 1px solid var(--hair); margin-bottom: 24px; }
+    .panel-head { padding: 12px 18px; border-bottom: 1px solid var(--hair); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .panel-head-title { font-family: var(--font-display); font-weight: 600; font-size: 14px; }
+    .panel-body { padding: 18px; }
+
+    .list-divide > * { border-bottom: 1px solid var(--hair); }
+    .list-divide > *:last-child { border-bottom: none; }
+    .row-item { padding: 14px 18px; background: var(--surface); transition: background .12s; }
+    .row-item:hover { background: var(--ink-03); }
+    .row-item.is-primary { border-left: 3px solid var(--ok); }
+    .row-item.is-fallback { border-left: 3px solid var(--accent); }
+    .row-item.is-disabled { opacity: 0.55; }
+
+    /* Form Controls */
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    label.fl { display: block; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; color: var(--ink-65); text-transform: uppercase; margin-bottom: 5px; }
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--hair);
+      padding: 7px 10px; font-family: var(--font-body); font-size: 13px; outline: none; transition: border-color .15s, background .15s;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); background: var(--surface); }
+    textarea { min-height: 82px; resize: vertical; }
+    .check { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; user-select: none; }
+    .check input { width: auto; accent-color: var(--accent); }
+
+    .flex-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .between { justify-content: space-between; }
+
+    /* Tags */
+    .tag { display: inline-block; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; padding: 2px 6px; text-transform: uppercase; border: 1px solid var(--hair); color: var(--ink-65); }
+    .tag.ok { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+    .tag.blue { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .tag.err { border-color: var(--err); color: var(--err); background: var(--err-soft); }
+
+    /* Progress bar */
+    .bar-track { width: 100%; height: 6px; background: var(--ink-06); position: relative; overflow: hidden; margin-top: 8px; }
+    .bar-fill { height: 100%; background: var(--accent); transition: width .25s; }
+
+    pre.codebox { background: var(--bg); border: 1px solid var(--hair); padding: 12px; font-family: var(--font-mono); font-size: 11.5px; overflow: auto; max-height: 260px; margin: 12px 0 0; white-space: pre-wrap; word-break: break-all; }
+
+    /* Login View */
+    .login-shell { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .login-card { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--hair); padding: 32px; }
+
+    /* Corpus Studio Workbench */
+    .corpus-toolbar { background: var(--surface); border: 1px solid var(--hair); padding: 14px 18px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: space-between; }
+    .day-btn { width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--hair); background: transparent; padding: 11px 14px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; transition: background .12s; }
+    .day-btn:hover { background: var(--ink-03); }
+    .day-btn.active { background: var(--accent-soft); border-left: 3px solid var(--accent); font-weight: 600; }
+
+    .sub-row { display: grid; grid-template-columns: 112px 1fr auto; gap: 14px; align-items: start; padding: 12px 16px; border-bottom: 1px solid var(--hair); background: var(--surface); transition: background .12s; }
+    .sub-row:hover { background: var(--ink-03); }
+    .sub-row.playing { background: var(--accent-soft); border-left: 3px solid var(--accent); }
+    .sub-row.verified { border-left: 3px solid var(--ok); }
+    .sub-row.discarded { opacity: 0.48; }
+    .sub-input { width: 100%; border: 1px solid transparent; background: transparent; padding: 4px 6px; font-size: 13.5px; color: var(--ink); font-family: var(--font-body); }
+    .sub-input:hover { border-color: var(--hair); background: var(--bg); }
+    .sub-input:focus { border-color: var(--accent); background: var(--surface); }
+    @media (max-width: 768px) { .sub-row { grid-template-columns: 1fr; } }
+
+    /* Sticky Bottom Waveform Bar */
+    .wave-dock { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--hair); z-index: 45; padding: 10px 32px; }
+    .wave-dock-inner { max-width: 1440px; margin: 0 auto; display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; }
+    #waveCanvas { width: 100%; height: 48px; display: block; cursor: pointer; background: var(--bg); border: 1px solid var(--hair); }
+
+    /* Toast */
+    .toast { position: fixed; right: 24px; bottom: 82px; background: var(--ink); color: var(--bg); font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; padding: 10px 16px; z-index: 99; }
+
+    footer { border-top: 1px solid var(--hair); background: var(--bg); }
+    .footer-inner { padding: 18px 32px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-family: var(--font-mono); font-size: 10px; color: var(--ink-65); letter-spacing: 0.12em; text-transform: uppercase; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <!-- 登录门禁 -->
-    <div id="loginView" class="card login-box">
-      <h1>语音识别主备控制台</h1>
-      <p class="sub">请输入 docker-compose.yml 中配置的 <code>ADMIN_SECRET</code> 密钥解锁。</p>
-      <div style="margin-bottom: 12px;">
-        <label>访问密钥 (ADMIN_SECRET)</label>
-        <input id="secretInput" type="password" placeholder="输入环境变量密钥..." onkeydown="if(event.key==='Enter') doLogin()" />
+  <!-- LOGIN GATE -->
+  <div id="loginView" class="login-shell">
+    <div class="login-card">
+      <div class="brand" style="margin-bottom: 20px;">
+        <div class="brand-mark"><div class="brand-mark-inner"></div></div>
+        <span class="brand-title">ASR Ledger</span>
+        <span class="brand-sub">CONSOLE GATE</span>
       </div>
-      <div class="row between">
-        <button class="btn" onclick="doLogin()">解锁进入</button>
-        <span id="loginErr" style="color:var(--err);font-size:12px;"></span>
+      <div class="muted" style="font-size:12.5px; margin-bottom: 18px;">
+        请输入 <code>docker-compose.yml</code> 中设置的 <code>ADMIN_SECRET</code> 环境变量密钥以解锁控制台。
       </div>
-    </div>
-
-    <!-- 主控制台 -->
-    <div id="appView" class="hidden">
-      <div class="row between" style="margin-bottom: 14px;">
-        <div>
-          <h1>语音识别主备控制台</h1>
-          <div class="sub" style="margin:0;">一主一备热切换 · 未启用模型不可调用 · 主模型失败自动切备用 · 双层去口水词润色</div>
-        </div>
-        <div class="row">
-          <button class="btn ok" onclick="saveGlobalSettings()">保存参数与润色配置</button>
-          <button class="btn sec" onclick="doLogout()">退出登录</button>
-        </div>
-      </div>
-
-      <!-- 接口信息与 OpenAI API 密钥管理 -->
-      <div class="card">
-        <h2>
-          <span>OpenAI 兼容接口 &amp; API 密钥管理</span>
-          <span class="badge ok">独立于控制台密码</span>
-        </h2>
-        <div class="endpoint-box" id="endpointInfo"></div>
-        <div class="sub" style="margin:8px 0 12px;">
-          环境变量 <code>ADMIN_SECRET</code> 仅用于登录本控制台；外部 OpenAI 客户端请使用下方创建的 API Key（<code>Authorization: Bearer sk-asr-...</code>）。
-        </div>
-        <div class="grid" style="margin-bottom: 10px;">
-          <div><label>备注名称（如 CherryStudio / 手机客户端）</label><input id="newKeyName" type="text" placeholder="可选，留空自动命名" /></div>
-          <div><label>自定义密钥（可选，留空自动生成 sk-asr-...）</label><input id="newKeyValue" type="text" placeholder="留空自动随机生成" /></div>
-          <div style="display:flex;align-items:flex-end;">
-            <button class="btn ok" onclick="createApiKey()">+ 创建 OpenAI API 密钥</button>
-          </div>
-        </div>
-        <div id="apiKeyList"></div>
-      </div>
-
-      <!-- 1. 主备模型设置 -->
-      <div class="card">
-        <h2>1. 主备模型路由（仅能设 1 个主要 + 1 个可选备用）</h2>
-        <div class="sub">下拉列表仅显示<strong>已启用</strong>的在线/离线模型。主要模型失败、空结果或超时将自动切到备用模型（若未设备用则直接报错）。</div>
-        <div class="grid">
-          <div>
-            <label>主要模型（必选）</label>
-            <select id="primarySelect"></select>
-          </div>
-          <div>
-            <label>备用模型（可选，可不设置）</label>
-            <select id="fallbackSelect"></select>
-          </div>
-          <div>
-            <label>主要模型超时切备用阈值 (ms)</label>
-            <input id="fallbackTimeoutMs" type="number" min="500" max="60000" step="100" />
-          </div>
-        </div>
-        <div class="row between" style="margin-top: 12px;">
-          <label class="check">
-            <input id="parallelOfflineFallback" type="checkbox" />
-            备用为离线模型时，请求到来同步预跑离线模型（主模型超时/失败时零等待直接输出，会略增 CPU 占用）
-          </label>
-          <button class="btn ok" onclick="saveRouting()">应用主备热切换</button>
-        </div>
-      </div>
-
-      <!-- 2. 在线模型池 -->
-      <div class="card">
-        <h2>
-          <span>2. 在线模型池（需启用后才可选为主/备）</span>
-          <div class="row">
-            <button class="btn sec" onclick="resetDevice()">重置豆包虚拟设备</button>
-            <button class="btn" onclick="openNewProviderForm()">+ 添加在线模型</button>
-          </div>
-        </h2>
-        <div id="onlineList"></div>
-
-        <!-- 添加/编辑在线模型 -->
-        <div id="providerEditor" class="item-card hidden" style="border-color: var(--primary);">
-          <div class="row between" style="margin-bottom:8px;">
-            <strong id="editorTitle">新增在线模型</strong>
-            <button class="btn sec" onclick="closeProviderEditor()">取消</button>
-          </div>
-          <div class="grid">
-            <div><label>唯一 ID（英文/短横线）</label><input id="ep_id" type="text" placeholder="如 groq-whisper" /></div>
-            <div><label>显示名称</label><input id="ep_name" type="text" placeholder="如 Groq Whisper V3 Turbo" /></div>
-            <div>
-              <label>协议类型</label>
-              <select id="ep_type" onchange="toggleProviderTypeFields()">
-                <option value="openai_compat">openai_compat（OpenAI 兼容 /audio/transcriptions）</option>
-                <option value="doubao_ime">doubao_ime（豆包输入法免费 WS）</option>
-                <option value="deepgram">deepgram（Deepgram Nova-3）</option>
-              </select>
-            </div>
-            <div><label>超时 (ms)</label><input id="ep_timeout" type="number" value="10000" /></div>
-          </div>
-          <div id="ep_http_fields" class="grid" style="margin-top:8px;">
-            <div><label>API Base URL</label><input id="ep_api_base" type="text" placeholder="https://api.groq.com/openai/v1" /></div>
-            <div><label>API Key</label><input id="ep_api_key" type="password" placeholder="gsk_... / sk-..." /></div>
-            <div><label>Model 名称</label><input id="ep_model" type="text" placeholder="whisper-large-v3-turbo" /></div>
-            <div><label>语言（可选，如 zh / en）</label><input id="ep_lang" type="text" placeholder="zh" /></div>
-          </div>
-          <div id="ep_doubao_fields" class="grid hidden" style="margin-top:8px;">
-            <div><label>豆包 WS URL</label><input id="ep_ws_url" type="text" value="wss://frontier-audio-ime-ws.doubao.com/ocean/api/v1/ws" /></div>
-            <div><label>App Key</label><input id="ep_app_key" type="text" value="OrnqKvSSrs" /></div>
-            <div><label>发帧间隔 (ms)</label><input id="ep_pace" type="number" value="5" /></div>
-          </div>
-          <div class="row between" style="margin-top:10px;">
-            <label class="check"><input id="ep_enabled" type="checkbox" /> 启用该模型</label>
-            <button class="btn ok" onclick="saveProvider()">保存该在线模型</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 3. 离线模型池 -->
-      <div class="card">
-        <h2>
-          <span>3. 离线模型池（独立下载 · 需启用后才可选为主/备 · 纯 CPU）</span>
-          <div class="row">
-            <button class="btn sec" onclick="unloadOffline()">释放离线内存</button>
-            <button class="btn sec" onclick="refreshState()">刷新状态</button>
-          </div>
-        </h2>
-        <div class="grid" style="margin-bottom: 12px;">
-          <div>
-            <label>识别语言（SenseVoice / Whisper）</label>
-            <select id="offline_language">
-              <option value="auto">auto（自动）</option>
-              <option value="zh">zh（中文）</option>
-              <option value="en">en（英文）</option>
-              <option value="yue">yue（粤语）</option>
-              <option value="ja">ja（日语）</option>
-              <option value="ko">ko（韩语）</option>
-            </select>
-          </div>
-          <div>
-            <label>CPU 线程数 (num_threads)</label>
-            <input id="offline_threads" type="number" min="1" max="32" />
-            <div class="row" style="margin-top:8px;">
-              <label class="check"><input id="offline_itn" type="checkbox" /> 自动标点 (ITN)</label>
-              <label class="check"><input id="offline_vad" type="checkbox" /> Silero VAD</label>
-            </div>
-          </div>
-          <div>
-            <label>GitHub 下载加速前缀（可选，国内建议填）</label>
-            <input id="offline_mirror" type="text" placeholder="如 https://ghfast.top/" />
-            <div class="sub" style="margin:4px 0 0;">已有本地模型可直接挂载到 <code>/data/models</code> 免下载。</div>
-          </div>
-        </div>
-        <div id="offlineList"></div>
-      </div>
-
-      <!-- 4. 双层文字润色 -->
-      <div class="card">
-        <h2>4. 豆包风格文字润色（本地去口水词 + LLM 深度润色）</h2>
-        <div class="row between" style="margin-bottom: 10px;">
-          <div class="row">
-            <label class="check"><input id="polish_rule_clean" type="checkbox" /> 第一层：本地规则去口水词（零延迟、免 API）</label>
-            <label class="check"><input id="polish_enabled" type="checkbox" /> 第二层：LLM 深度润色（超时自动回退）</label>
-          </div>
-        </div>
-        <div class="grid">
-          <div><label>润色 API Base URL（OpenAI 兼容）</label><input id="polish_api_base" type="text" placeholder="https://.../v1" /></div>
-          <div><label>润色 API Key</label><input id="polish_api_key" type="password" placeholder="sk-..." /></div>
-          <div><label>润色模型名</label><input id="polish_model" type="text" placeholder="如 Qwen/Qwen2.5-7B-Instruct" /></div>
-          <div class="row">
-            <div style="flex:1;"><label>超时回退 (秒)</label><input id="polish_timeout" type="number" min="2" max="60" /></div>
-            <div style="flex:1;"><label>短于几字跳过</label><input id="polish_min_chars" type="number" min="0" max="100" /></div>
-          </div>
-        </div>
-        <div class="grid" style="margin-top:10px;">
-          <div><label>中文润色 System Prompt</label><textarea id="polish_prompt"></textarea></div>
-          <div><label>英文润色 System Prompt（纯英文自动切换）</label><textarea id="polish_prompt_en"></textarea></div>
-        </div>
-      </div>
-
-      <!-- 5. 在线测试 -->
-      <div class="card">
-        <h2>5. 在线语音识别与主备测试</h2>
-        <div class="grid" style="margin-bottom: 12px;">
-          <div><label>上传测试音频 (wav/mp3/m4a/webm/ogg)</label><input id="testFile" type="file" accept="audio/*" /></div>
-          <div>
-            <label>测试模式 (OpenAI model)</label>
-            <select id="testModel"></select>
-          </div>
-          <div><label>热词 / 上下文 Prompt（可选）</label><input id="testPrompt" type="text" placeholder="如：DeepSeek, SenseVoice, Docker" /></div>
-        </div>
-        <div class="row">
-          <button class="btn" onclick="runTest()">开始识别测试</button>
-          <button class="btn sec" id="btnRec" onclick="toggleRecord()">🎙️ 浏览器麦克风录音</button>
-          <button class="btn sec" onclick="fetchDebugLast()">查看最近一次 Debug 详情</button>
-        </div>
-        <pre id="testOut">等待测试...</pre>
+      <label class="fl">ADMIN_SECRET</label>
+      <input id="secretInput" type="password" placeholder="Enter console secret..." onkeydown="if(event.key==='Enter') doLogin()" />
+      <div class="flex-row between" style="margin-top: 16px;">
+        <button class="btn primary" onclick="doLogin()">UNLOCK CONSOLE</button>
+        <span id="loginErr" class="font-mono" style="font-size:11px;color:var(--err);"></span>
       </div>
     </div>
   </div>
+
+  <!-- MAIN APPLICATION -->
+  <div id="appView" class="hidden">
+    <header class="border-b">
+      <div class="wrap px-page header-inner">
+        <div class="brand">
+          <div class="brand-mark"><div class="brand-mark-inner"></div></div>
+          <span class="brand-title">ASR Ledger</span>
+          <span class="brand-sub">SPEECH &amp; CORPUS WORKBENCH</span>
+        </div>
+        <div class="flex-row">
+          <div class="seg" id="mainNav">
+            <button id="nav-overview" class="active" onclick="switchTab('overview')">OVERVIEW</button>
+            <button id="nav-corpus" onclick="switchTab('corpus')">CORPUS STUDIO</button>
+            <button id="nav-plugins" onclick="switchTab('plugins')">PLUGINS</button>
+          </div>
+          <button class="btn" onclick="doLogout()">LOGOUT</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===================== TAB 1: OVERVIEW ===================== -->
+    <div id="tab-overview">
+      <!-- 4-Column KPI Strip -->
+      <section class="border-b">
+        <div class="wrap kpi-grid">
+          <div class="kpi-cell">
+            <div class="kpi-label">Primary Model</div>
+            <div class="kpi-row">
+              <span id="kpiPrimary" class="kpi-val sm tnum">—</span>
+              <span id="kpiPrimaryStatus" class="kpi-delta ok">ACTIVE</span>
+            </div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">Fallback Model</div>
+            <div class="kpi-row">
+              <span id="kpiFallback" class="kpi-val sm tnum">NONE</span>
+              <span id="kpiParallel" class="kpi-delta blue">STANDBY</span>
+            </div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">Verified TTS Corpus</div>
+            <div class="kpi-row">
+              <span id="kpiCorpusMin" class="kpi-val tnum">0.0m</span>
+              <span id="kpiCorpusCount" class="kpi-delta ok tnum">0 clips</span>
+            </div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">OpenAI API Keys</div>
+            <div class="kpi-row">
+              <span id="kpiKeyCount" class="kpi-val tnum">0</span>
+              <span id="kpiKeyCalls" class="kpi-delta blue tnum">0 calls</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <main class="wrap px-page main-grid">
+        <!-- LEFT 7 COLS: ROUTING + ONLINE POOL + OFFLINE POOL -->
+        <div class="col-7">
+          <!-- Primary / Fallback Routing -->
+          <div class="sec-head">
+            <h2 class="sec-title">主备路由调度</h2>
+            <span class="sec-meta">1 PRIMARY · 1 OPTIONAL FALLBACK</span>
+          </div>
+          <div class="panel">
+            <div class="panel-body">
+              <div class="form-grid">
+                <div>
+                  <label class="fl">主要模型 (PRIMARY)</label>
+                  <select id="primarySelect"></select>
+                </div>
+                <div>
+                  <label class="fl">备用模型 (FALLBACK · 可留空)</label>
+                  <select id="fallbackSelect"></select>
+                </div>
+                <div>
+                  <label class="fl">超时切备用阈值 (MS)</label>
+                  <input id="fallbackTimeoutMs" type="number" min="500" max="60000" step="100" />
+                </div>
+              </div>
+              <div class="flex-row between" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hair);">
+                <label class="check">
+                  <input id="parallelOfflineFallback" type="checkbox" />
+                  <span>备用为离线模型时，请求到来同步预跑（超时零等待直出离线结果）</span>
+                </label>
+                <button class="btn primary" onclick="saveRouting()">APPLY ROUTING</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Online Model Pool -->
+          <div class="sec-head">
+            <h2 class="sec-title">在线模型池</h2>
+            <div class="flex-row">
+              <button class="btn sm" onclick="resetDevice()">RESET DOUBAO DID</button>
+              <button class="btn sm primary" onclick="openNewProviderForm()">+ ADD ONLINE</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div id="onlineList" class="list-divide"></div>
+            <!-- Provider Editor -->
+            <div id="providerEditor" class="hidden" style="padding: 18px; border-top: 2px solid var(--accent); background: var(--bg);">
+              <div class="flex-row between" style="margin-bottom: 12px;">
+                <strong id="editorTitle" class="font-display">新增在线模型</strong>
+                <button class="btn sm" onclick="closeProviderEditor()">CLOSE</button>
+              </div>
+              <div class="form-grid">
+                <div><label class="fl">ID</label><input id="ep_id" type="text" /></div>
+                <div><label class="fl">显示名称</label><input id="ep_name" type="text" /></div>
+                <div>
+                  <label class="fl">协议类型</label>
+                  <select id="ep_type" onchange="toggleProviderTypeFields()">
+                    <option value="openai_compat">openai_compat</option>
+                    <option value="doubao_ime">doubao_ime</option>
+                    <option value="deepgram">deepgram</option>
+                  </select>
+                </div>
+                <div><label class="fl">TIMEOUT (MS)</label><input id="ep_timeout" type="number" value="10000" /></div>
+              </div>
+              <div id="ep_http_fields" class="form-grid" style="margin-top: 10px;">
+                <div><label class="fl">API BASE URL</label><input id="ep_api_base" type="text" placeholder="https://api.siliconflow.cn/v1" /></div>
+                <div><label class="fl">API KEY</label><input id="ep_api_key" type="password" /></div>
+                <div><label class="fl">MODEL</label><input id="ep_model" type="text" /></div>
+                <div><label class="fl">LANGUAGE</label><input id="ep_lang" type="text" placeholder="zh" /></div>
+              </div>
+              <div id="ep_doubao_fields" class="form-grid hidden" style="margin-top: 10px;">
+                <div><label class="fl">WS URL</label><input id="ep_ws_url" type="text" /></div>
+                <div><label class="fl">APP KEY</label><input id="ep_app_key" type="text" /></div>
+                <div><label class="fl">FRAME PACE (MS)</label><input id="ep_pace" type="number" value="5" /></div>
+              </div>
+              <div class="flex-row between" style="margin-top: 14px;">
+                <label class="check"><input id="ep_enabled" type="checkbox" /> 启用该模型</label>
+                <button class="btn primary" onclick="saveProvider()">SAVE PROVIDER</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Offline Model Pool -->
+          <div class="sec-head">
+            <h2 class="sec-title">离线模型池（纯 CPU）</h2>
+            <div class="flex-row">
+              <button class="btn sm" onclick="unloadOffline()">UNLOAD RAM</button>
+              <button class="btn sm" onclick="refreshState()">REFRESH</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-body border-b" style="background: var(--bg);">
+              <div class="form-grid">
+                <div>
+                  <label class="fl">LANGUAGE</label>
+                  <select id="offline_language">
+                    <option value="auto">auto</option><option value="zh">zh</option>
+                    <option value="en">en</option><option value="yue">yue</option>
+                    <option value="ja">ja</option><option value="ko">ko</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="fl">CPU THREADS</label>
+                  <input id="offline_threads" type="number" min="1" max="32" />
+                </div>
+                <div>
+                  <label class="fl">GITHUB MIRROR (可选)</label>
+                  <input id="offline_mirror" type="text" placeholder="https://ghfast.top/" />
+                </div>
+              </div>
+              <div class="flex-row between" style="margin-top: 10px;">
+                <div class="flex-row">
+                  <label class="check"><input id="offline_itn" type="checkbox" /> 自动标点 (ITN)</label>
+                  <label class="check"><input id="offline_vad" type="checkbox" /> Silero VAD</label>
+                </div>
+                <button class="btn sm" onclick="saveGlobalSettings()">SAVE OFFLINE OPTS</button>
+              </div>
+            </div>
+            <div id="offlineList" class="list-divide"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT 5 COLS: API KEYS + POLISHING + LIVE TEST -->
+        <div class="col-5">
+          <!-- OpenAI API Keys -->
+          <div class="sec-head">
+            <h2 class="sec-title">OpenAI API 密钥</h2>
+            <span class="sec-meta">POST /V1/AUDIO/TRANSCRIPTIONS</span>
+          </div>
+          <div class="panel">
+            <div class="panel-body border-b" style="background: var(--bg);">
+              <div id="endpointInfo" class="font-mono" style="font-size:11px; color:var(--accent); word-break:break-all; margin-bottom: 12px;"></div>
+              <div class="form-grid">
+                <div><label class="fl">备注名称</label><input id="newKeyName" type="text" placeholder="如 CherryStudio" /></div>
+                <div><label class="fl">自定义密钥 (留空自动生成)</label><input id="newKeyValue" type="text" placeholder="sk-asr-..." /></div>
+              </div>
+              <div style="margin-top: 10px;">
+                <button class="btn primary" onclick="createApiKey()">+ CREATE API KEY</button>
+              </div>
+            </div>
+            <div id="apiKeyList" class="list-divide"></div>
+          </div>
+
+          <!-- Two-Stage Polishing -->
+          <div class="sec-head">
+            <h2 class="sec-title">双层文字润色</h2>
+            <button class="btn sm primary" onclick="saveGlobalSettings()">SAVE POLISH</button>
+          </div>
+          <div class="panel">
+            <div class="panel-body">
+              <div class="flex-row" style="margin-bottom: 12px;">
+                <label class="check"><input id="polish_rule_clean" type="checkbox" /> 本地规则去口水词（零延迟）</label>
+                <label class="check"><input id="polish_enabled" type="checkbox" /> LLM 深度润色（5s 超时回退）</label>
+              </div>
+              <div class="form-grid">
+                <div><label class="fl">LLM API BASE</label><input id="polish_api_base" type="text" placeholder="https://.../v1" /></div>
+                <div><label class="fl">LLM API KEY</label><input id="polish_api_key" type="password" /></div>
+                <div><label class="fl">LLM MODEL</label><input id="polish_model" type="text" /></div>
+                <div><label class="fl">TIMEOUT (S) / MIN CHARS</label>
+                  <div class="flex-row" style="flex-wrap:nowrap;">
+                    <input id="polish_timeout" type="number" min="2" max="60" />
+                    <input id="polish_min_chars" type="number" min="0" max="100" />
+                  </div>
+                </div>
+              </div>
+              <div style="margin-top: 10px;">
+                <label class="fl">中文 SYSTEM PROMPT</label>
+                <textarea id="polish_prompt"></textarea>
+              </div>
+              <div style="margin-top: 10px;">
+                <label class="fl">ENGLISH SYSTEM PROMPT</label>
+                <textarea id="polish_prompt_en" style="min-height: 64px;"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Audio Test -->
+          <div class="sec-head">
+            <h2 class="sec-title">在线识别测试</h2>
+            <button class="btn sm" onclick="fetchDebugLast()">DEBUG LAST</button>
+          </div>
+          <div class="panel">
+            <div class="panel-body">
+              <div class="form-grid">
+                <div><label class="fl">音频文件</label><input id="testFile" type="file" accept="audio/*" /></div>
+                <div><label class="fl">测试模式</label><select id="testModel"></select></div>
+              </div>
+              <div style="margin-top: 10px;">
+                <label class="fl">热词 / 上下文 PROMPT</label>
+                <input id="testPrompt" type="text" placeholder="可选：专有名词纠偏" />
+              </div>
+              <div class="flex-row" style="margin-top: 12px;">
+                <button class="btn primary" onclick="runTest()">RUN TRANSCRIBE</button>
+                <button class="btn" id="btnRec" onclick="toggleRecord()">REC MIC</button>
+              </div>
+              <pre id="testOut" class="codebox">READY.</pre>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- ===================== TAB 2: CORPUS STUDIO (PLUGIN #1) ===================== -->
+    <div id="tab-corpus" class="hidden">
+      <!-- Corpus 4-Column KPI Strip -->
+      <section class="border-b">
+        <div class="wrap kpi-grid">
+          <div class="kpi-cell">
+            <div class="kpi-label">Total Audio Clips</div>
+            <div class="kpi-row">
+              <span id="cKpiTotal" class="kpi-val tnum">0</span>
+              <span id="cKpiPending" class="kpi-delta blue tnum">0 pending</span>
+            </div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">Verified For TTS</div>
+            <div class="kpi-row">
+              <span id="cKpiVerified" class="kpi-val tnum">0</span>
+              <span id="cKpiPct" class="kpi-delta ok tnum">0%</span>
+            </div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">Valid TTS Duration</div>
+            <div class="kpi-row">
+              <span id="cKpiVerMin" class="kpi-val tnum">0.0m</span>
+              <span id="cKpiTotMin" class="kpi-delta muted tnum">of 0.0m</span>
+            </div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">Lossless FLAC Disk</div>
+            <div class="kpi-row">
+              <span id="cKpiDisk" class="kpi-val tnum">0.0</span>
+              <span class="kpi-delta muted">MB · HDD</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <main class="wrap px-page main-grid" style="padding-bottom: 120px;">
+        <!-- Toolbar spanning 12 cols -->
+        <div class="col-12" style="margin-bottom: -16px;">
+          <div class="corpus-toolbar">
+            <div class="flex-row" style="flex:1; min-width: 260px;">
+              <div style="min-width: 170px; flex:1;">
+                <label class="fl">搜索字幕</label>
+                <input id="cSearch" type="text" placeholder="关键字..." onkeydown="if(event.key==='Enter') loadCorpusItems()" />
+              </div>
+              <div style="width: 130px;">
+                <label class="fl">状态筛选</label>
+                <select id="cStatus" onchange="loadCorpusItems()">
+                  <option value="all">全部状态</option>
+                  <option value="pending">待校对</option>
+                  <option value="verified">已校对 (TTS)</option>
+                  <option value="discarded">已废弃</option>
+                </select>
+              </div>
+              <div style="width: 150px;">
+                <label class="fl">时长区间</label>
+                <select id="cDurPreset" onchange="loadCorpusItems()">
+                  <option value="">全部时长</option>
+                  <option value="2-15">2s–15s (TTS 黄金段)</option>
+                  <option value="1-30">1s–30s</option>
+                </select>
+              </div>
+              <button class="btn" style="align-self:flex-end;" onclick="loadCorpusItems()">FILTER</button>
+            </div>
+
+            <!-- Batch Find & Replace (HaoOne style) -->
+            <div class="flex-row">
+              <div style="width: 120px;"><label class="fl">批量查找</label><input id="cFind" type="text" placeholder="错词" /></div>
+              <div style="width: 120px;"><label class="fl">替换为</label><input id="cReplace" type="text" placeholder="正确词" /></div>
+              <button class="btn" style="align-self:flex-end;" onclick="doBatchReplace()">REPLACE ALL</button>
+            </div>
+
+            <!-- Export buttons -->
+            <div class="flex-row" style="align-self:flex-end;">
+              <button class="btn" onclick="exportSub('srt')">EXPORT SRT</button>
+              <button class="btn" onclick="exportSub('vtt')">VTT</button>
+              <button class="btn" onclick="exportSub('txt')">TXT</button>
+              <button class="btn primary" onclick="exportTtsZip()">EXPORT TTS ZIP</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Left 3 cols: Date batches + TTS Export config -->
+        <div class="col-3">
+          <div class="sec-head">
+            <h2 class="sec-title">日期批次</h2>
+            <span class="sec-meta">BY DAY</span>
+          </div>
+          <div class="panel" id="dayList"></div>
+
+          <div class="sec-head">
+            <h2 class="sec-title">TTS 导出参数</h2>
+            <span class="sec-meta">GPT-SOVITS / FISH</span>
+          </div>
+          <div class="panel">
+            <div class="panel-body">
+              <div style="margin-bottom: 10px;">
+                <label class="fl">说话人名称 (SPEAKER)</label>
+                <input id="ttsSpeaker" type="text" value="me" />
+              </div>
+              <div style="margin-bottom: 10px;">
+                <label class="fl">导出 WAV 采样率</label>
+                <select id="ttsSampleRate">
+                  <option value="0">保持原始无损采样率（推荐）</option>
+                  <option value="44100">44100 Hz (GPT-SoVITS)</option>
+                  <option value="24000">24000 Hz (CosyVoice / F5-TTS)</option>
+                  <option value="16000">16000 Hz</option>
+                </select>
+              </div>
+              <div class="muted" style="font-size:11.5px;">
+                导出 ZIP 包含 <code>wavs/*.wav</code> + <code>tts.list</code> + <code>metadata.jsonl</code>，默认仅打包「已校对」状态语料（若当前筛选了状态则按筛选导出）。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right 9 cols: Subtitle Inline List -->
+        <div class="col-9">
+          <div class="sec-head">
+            <h2 class="sec-title">字幕与语音校对列表</h2>
+            <span class="sec-meta">SPACE 播放 · CTRL+ENTER 保存标绿并跳下一句</span>
+          </div>
+          <div class="panel" id="corpusList">
+            <div class="panel-body muted">暂无录音语料。通过 OpenAI 接口或「在线识别测试」发一条语音即可自动无损入库。</div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Sticky Bottom Waveform Deck -->
+      <div class="wave-dock">
+        <div class="wave-dock-inner">
+          <div class="flex-row">
+            <button class="btn sm" onclick="playStep(-1)">PREV</button>
+            <button class="btn sm primary" id="btnWavePlay" onclick="toggleWavePlay()">PLAY</button>
+            <button class="btn sm" onclick="playStep(1)">NEXT</button>
+            <button class="btn sm" id="btnLoop" onclick="toggleLoop()">LOOP: OFF</button>
+            <select id="playSpeed" style="width:74px;padding:4px 6px;font-family:var(--font-mono);font-size:11px;" onchange="updatePlaySpeed()">
+              <option value="0.75">0.75x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.25">1.25x</option>
+              <option value="1.5">1.5x</option>
+            </select>
+          </div>
+          <canvas id="waveCanvas" width="900" height="48"></canvas>
+          <div class="font-mono tnum" style="font-size:11px; min-width: 110px; text-align:right;" id="waveTime">00:00 / 00:00</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== TAB 3: PLUGINS ===================== -->
+    <div id="tab-plugins" class="hidden">
+      <main class="wrap px-page main-grid">
+        <div class="col-12">
+          <div class="sec-head">
+            <h2 class="sec-title">已安装插件</h2>
+            <span class="sec-meta">EXTENSIBLE PLUGIN REGISTRY</span>
+          </div>
+          <div class="panel">
+            <div id="pluginList" class="list-divide"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <footer>
+      <div class="wrap footer-inner">
+        <span>ASR LEDGER · MULTI-MODEL &amp; CORPUS STUDIO · V0.2.0</span>
+        <span id="footerMeta" class="tnum">READY</span>
+      </div>
+    </footer>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    const KEY_STORAGE = "doubao_asr_admin_secret";
+    const KEY_STORAGE = "asr_ledger_admin_secret";
+    let currentState = null;
     let pollTimer = null;
     let mediaRecorder = null;
     let recChunks = [];
-    let currentState = null;
+
+    // Corpus Studio state
+    let selectedDay = "";
+    let corpusItems = [];
+    let currentPlayIndex = -1;
+    let audioEl = new Audio();
+    let loopEnabled = false;
+    let wavePeaks = [];
+    let waveRaf = null;
+    let audioBlobCache = {};
 
     function getSecret() { return sessionStorage.getItem(KEY_STORAGE) || ""; }
     function toast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
       el.classList.remove("hidden");
-      setTimeout(() => el.classList.add("hidden"), 2600);
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add("hidden"), 2600);
     }
 
     async function api(path, opts = {}) {
@@ -285,7 +661,7 @@
       const resp = await fetch(path, Object.assign({}, opts, { headers }));
       if (resp.status === 401) {
         sessionStorage.removeItem(KEY_STORAGE);
-        showLogin("密钥无效或已过期，请重新输入");
+        showLogin("密钥无效或已过期");
         throw new Error("Unauthorized");
       }
       const text = await resp.text();
@@ -309,23 +685,38 @@
         await api("/admin/auth/verify", { method: "POST" });
         document.getElementById("loginView").classList.add("hidden");
         document.getElementById("appView").classList.remove("hidden");
-        const base = location.origin;
         document.getElementById("endpointInfo").textContent =
-          `Base URL: ${base}/v1   |   Transcription: POST ${base}/v1/audio/transcriptions   |   Header: Authorization: Bearer <下方创建的 API Key>`;
+          `BASE: ${location.origin}/v1  |  ENDPOINT: POST ${location.origin}/v1/audio/transcriptions`;
         await refreshState();
-      } catch (e) { showLogin("密钥错误：" + e.message); }
+        await refreshCorpusStats();
+      } catch (e) { showLogin("ERROR: " + e.message); }
     }
 
     function doLogout() { sessionStorage.removeItem(KEY_STORAGE); showLogin(); }
-    async function refreshState() { renderState(await api("/admin/state")); }
+
+    function switchTab(tab) {
+      ["overview", "corpus", "plugins"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+        document.getElementById("nav-" + t).classList.toggle("active", t === tab);
+      });
+      if (tab === "corpus") {
+        refreshCorpusStats();
+        loadCorpusItems();
+      }
+    }
+
+    async function refreshState() {
+      const data = await api("/admin/state");
+      renderState(data);
+    }
 
     function enabledModelOptions(data) {
       const opts = [];
       data.config.online_providers.forEach(p => {
-        if (p.enabled) opts.push({ ref: "online:" + p.id, label: `[在线] ${p.name}` });
+        if (p.enabled) opts.push({ ref: "online:" + p.id, label: `[ONLINE] ${p.name}` });
       });
       data.offline_status.models.forEach(m => {
-        if (m.enabled) opts.push({ ref: m.ref, label: `[离线] ${m.name}${m.ready ? "" : " (未下载)"}` });
+        if (m.enabled) opts.push({ ref: m.ref, label: `[OFFLINE] ${m.name}${m.ready ? "" : " (未下载)"}` });
       });
       return opts;
     }
@@ -335,10 +726,27 @@
       const c = data.config;
       const opts = enabledModelOptions(data);
 
-      // 主备下拉框
+      // KPI Strip
+      document.getElementById("kpiPrimary").textContent = c.routing.primary_model || "UNSET";
+      document.getElementById("kpiPrimaryStatus").textContent = c.routing.primary_model ? "ACTIVE" : "REQUIRED";
+      document.getElementById("kpiPrimaryStatus").className = "kpi-delta " + (c.routing.primary_model ? "ok" : "err");
+
+      document.getElementById("kpiFallback").textContent = c.routing.fallback_model || "NONE";
+      document.getElementById("kpiParallel").textContent =
+        c.routing.fallback_model && c.routing.parallel_offline_fallback && c.routing.fallback_model.startsWith("offline:")
+          ? `PARALLEL · ${c.routing.fallback_timeout_ms}ms`
+          : (c.routing.fallback_model ? `TIMEOUT · ${c.routing.fallback_timeout_ms}ms` : "DISABLED");
+
+      const keys = c.api_keys || [];
+      const enabledKeys = keys.filter(k => k.enabled).length;
+      const totalCalls = keys.reduce((s, k) => s + (k.usage_count || 0), 0);
+      document.getElementById("kpiKeyCount").textContent = enabledKeys;
+      document.getElementById("kpiKeyCalls").textContent = `${totalCalls} calls`;
+
+      // Routing selects
       const pSel = document.getElementById("primarySelect");
       const fSel = document.getElementById("fallbackSelect");
-      pSel.innerHTML = `<option value="">-- 请先启用并选择主要模型 --</option>` +
+      pSel.innerHTML = `<option value="">-- 选择已启用的主要模型 --</option>` +
         opts.map(o => `<option value="${o.ref}">${o.label}</option>`).join("");
       fSel.innerHTML = `<option value="">（不设置备用模型）</option>` +
         opts.map(o => `<option value="${o.ref}">${o.label}</option>`).join("");
@@ -347,25 +755,25 @@
       document.getElementById("fallbackTimeoutMs").value = c.routing.fallback_timeout_ms;
       document.getElementById("parallelOfflineFallback").checked = !!c.routing.parallel_offline_fallback;
 
-      // 测试模式下拉框
+      // Test mode select
       const tSel = document.getElementById("testModel");
       const prevTest = tSel.value || "auto-polish";
       tSel.innerHTML = `
         <option value="auto-polish">auto-polish（主备路由 + 润色）</option>
         <option value="auto-raw">auto-raw（主备路由，不润色）</option>
-        <option value="doubao-structured">doubao-structured（主备路由 + 结构化整理）</option>
-        ${opts.map(o => `<option value="${o.ref}">指定单模型: ${o.label}</option>`).join("")}
+        <option value="doubao-structured">doubao-structured（长语音整理）</option>
+        ${opts.map(o => `<option value="${o.ref}">指定: ${o.label}</option>`).join("")}
       `;
       if ([...tSel.options].some(o => o.value === prevTest)) tSel.value = prevTest;
 
-      // 离线全局参数
+      // Offline global opts
       document.getElementById("offline_language").value = c.offline.language;
       document.getElementById("offline_threads").value = c.offline.num_threads;
       document.getElementById("offline_itn").checked = c.offline.use_itn;
       document.getElementById("offline_vad").checked = c.offline.use_vad;
       document.getElementById("offline_mirror").value = c.offline.download_mirror;
 
-      // 润色参数
+      // Polish opts
       document.getElementById("polish_rule_clean").checked = c.polish.rule_clean_enabled;
       document.getElementById("polish_enabled").checked = c.polish.enabled;
       document.getElementById("polish_api_base").value = c.polish.api_base;
@@ -376,80 +784,39 @@
       document.getElementById("polish_prompt").value = c.polish.system_prompt;
       document.getElementById("polish_prompt_en").value = c.polish.system_prompt_en || "";
 
-      renderApiKeys(c.api_keys || []);
+      renderApiKeys(keys);
       renderOnlineProviders(c.online_providers, c.routing);
       renderOfflineModels(data.offline_status);
+      renderPlugins(data.plugins || []);
     }
 
     function renderApiKeys(keys) {
       const box = document.getElementById("apiKeyList");
       box.innerHTML = "";
       if (!keys.length) {
-        box.innerHTML = `<div class="sub" style="margin:6px 0 0;">尚未创建任何 OpenAI API Key，外部调用 <code>/v1/audio/transcriptions</code> 将被拒绝。点击上方按钮创建一个即可。</div>`;
+        box.innerHTML = `<div class="panel-body muted">尚未创建 OpenAI API Key。</div>`;
         return;
       }
       keys.forEach(k => {
         const div = document.createElement("div");
-        div.className = "item-card" + (!k.enabled ? " disabled" : "");
-        const lastUsed = k.last_used_at ? new Date(k.last_used_at * 1000).toLocaleString() : "未使用";
+        div.className = "row-item" + (!k.enabled ? " is-disabled" : "");
+        const lastUsed = k.last_used_at ? new Date(k.last_used_at * 1000).toLocaleString() : "NEVER";
         div.innerHTML = `
-          <div class="row between">
+          <div class="flex-row between">
             <div>
-              <strong>${k.name}</strong>
-              ${k.enabled ? '<span class="badge ok" style="margin-left:6px;">启用中</span>' : '<span class="badge muted" style="margin-left:6px;">已停用</span>'}
-              <span class="badge blue" style="margin-left:6px;">调用 ${k.usage_count || 0} 次</span>
-              <div class="sub" style="margin:4px 0 0;"><code>${k.key}</code> · 最近使用: ${lastUsed}</div>
+              <strong class="font-display">${k.name}</strong>
+              <span class="tag ${k.enabled ? 'ok' : ''}" style="margin-left:6px;">${k.enabled ? 'ON' : 'OFF'}</span>
+              <span class="tag blue tnum" style="margin-left:4px;">${k.usage_count || 0} CALLS</span>
+              <div class="font-mono muted" style="font-size:11px; margin-top:4px; word-break:break-all;">${k.key} · LAST: ${lastUsed}</div>
             </div>
-            <div class="row">
-              <button class="btn sec" onclick="copyText('${k.key}')">复制</button>
-              <button class="btn ${k.enabled ? 'sec' : 'ok'}" onclick="toggleApiKey('${k.id}', ${!k.enabled})">${k.enabled ? '停用' : '启用'}</button>
-              <button class="btn err" onclick="deleteApiKey('${k.id}')">删除</button>
+            <div class="flex-row">
+              <button class="btn sm" onclick="copyText('${k.key}')">COPY</button>
+              <button class="btn sm" onclick="toggleApiKey('${k.id}', ${!k.enabled})">${k.enabled ? 'DISABLE' : 'ENABLE'}</button>
+              <button class="btn sm err" onclick="deleteApiKey('${k.id}')">DEL</button>
             </div>
           </div>`;
         box.appendChild(div);
       });
-    }
-
-    async function copyText(txt) {
-      try {
-        await navigator.clipboard.writeText(txt);
-        toast("已复制到剪贴板");
-      } catch {
-        prompt("请手动复制密钥：", txt);
-      }
-    }
-
-    async function createApiKey() {
-      const name = document.getElementById("newKeyName").value.trim();
-      const key = document.getElementById("newKeyValue").value.trim();
-      try {
-        const res = await api("/admin/api-keys", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, key }),
-        });
-        document.getElementById("newKeyName").value = "";
-        document.getElementById("newKeyValue").value = "";
-        renderState(res);
-        toast("已创建新 API Key：" + res.created.key);
-      } catch (e) { toast("创建失败：" + e.message); }
-    }
-
-    async function toggleApiKey(id, enabled) {
-      const res = await api(`/admin/api-keys/${encodeURIComponent(id)}/toggle`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      });
-      renderState(res);
-      toast(enabled ? "已启用该 API Key" : "已停用该 API Key");
-    }
-
-    async function deleteApiKey(id) {
-      if (!confirm("确定删除该 OpenAI API Key 吗？")) return;
-      const res = await api(`/admin/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" });
-      renderState(res);
-      toast("已删除 API Key");
     }
 
     function renderOnlineProviders(list, routing) {
@@ -460,26 +827,25 @@
         const isPrimary = routing.primary_model === ref;
         const isFallback = routing.fallback_model === ref;
         const div = document.createElement("div");
-        div.className = "item-card" + (isPrimary ? " primary" : isFallback ? " fallback" : "") + (!p.enabled ? " disabled" : "");
+        div.className = "row-item" + (isPrimary ? " is-primary" : isFallback ? " is-fallback" : "") + (!p.enabled ? " is-disabled" : "");
         const detail = p.type === "doubao_ime"
-          ? `WS: ${p.ws_url} | pace: ${p.frame_pace_ms}ms`
-          : `URL: ${p.api_base || "(未填)"} | Model: ${p.model || "(默认)"} | Key: ${p.api_key ? "已填" : "未填"}`;
+          ? `WS: ${p.ws_url}`
+          : `${p.api_base || "(NO URL)"} · ${p.model || "default"}`;
         div.innerHTML = `
-          <div class="row between">
+          <div class="flex-row between">
             <div>
-              <strong>${p.name}</strong>
-              <span class="badge blue" style="margin-left:6px;">${p.type}</span>
-              ${p.enabled ? '<span class="badge ok" style="margin-left:6px;">已启用</span>' : '<span class="badge muted" style="margin-left:6px;">未启用</span>'}
-              ${isPrimary ? '<span class="badge ok" style="margin-left:6px;">主要模型</span>' : ''}
-              ${isFallback ? '<span class="badge blue" style="margin-left:6px;">备用模型</span>' : ''}
-              <div class="sub" style="margin:4px 0 0;">标识: <code>${ref}</code> · ${detail}</div>
+              <strong class="font-display">${p.name}</strong>
+              <span class="tag" style="margin-left:6px;">${p.type}</span>
+              ${isPrimary ? '<span class="tag ok" style="margin-left:4px;">PRIMARY</span>' : ''}
+              ${isFallback ? '<span class="tag blue" style="margin-left:4px;">FALLBACK</span>' : ''}
+              <div class="font-mono muted" style="font-size:11px; margin-top:4px;">${ref} · ${detail}</div>
             </div>
-            <div class="row">
-              <button class="btn ${p.enabled ? 'sec' : 'ok'}" onclick="toggleOnline('${p.id}', ${!p.enabled})">${p.enabled ? '停用' : '启用'}</button>
-              <button class="btn ok" ${(!p.enabled || isPrimary) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'primary')">设为主模型</button>
-              <button class="btn" ${(!p.enabled || isFallback) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'fallback')">设为备用</button>
-              <button class="btn sec" onclick="editProvider('${p.id}')">编辑</button>
-              <button class="btn err" onclick="deleteProvider('${p.id}')">删除</button>
+            <div class="flex-row">
+              <button class="btn sm ${p.enabled ? '' : 'ok'}" onclick="toggleOnline('${p.id}', ${!p.enabled})">${p.enabled ? 'DISABLE' : 'ENABLE'}</button>
+              <button class="btn sm ok" ${(!p.enabled || isPrimary) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'primary')">PRIMARY</button>
+              <button class="btn sm" ${(!p.enabled || isFallback) ? 'disabled' : ''} onclick="quickSetRole('${ref}', 'fallback')">FALLBACK</button>
+              <button class="btn sm" onclick="editProvider('${p.id}')">EDIT</button>
+              <button class="btn sm err" onclick="deleteProvider('${p.id}')">DEL</button>
             </div>
           </div>`;
         box.appendChild(div);
@@ -494,33 +860,32 @@
         const dl = m.download || {};
         const downloading = dl.status === "downloading" || dl.status === "extracting";
         if (downloading) anyDownloading = true;
-        const div = document.createElement("div");
-        div.className = "item-card" + (m.is_primary ? " primary" : m.is_fallback ? " fallback" : "") + (!m.enabled ? " disabled" : "");
         const pct = Math.round((dl.progress || 0) * 100);
+        const div = document.createElement("div");
+        div.className = "row-item" + (m.is_primary ? " is-primary" : m.is_fallback ? " is-fallback" : "") + (!m.enabled ? " is-disabled" : "");
         div.innerHTML = `
-          <div class="row between">
+          <div class="flex-row between">
             <div>
-              <strong>${m.name}</strong>
-              ${m.enabled ? '<span class="badge ok" style="margin-left:6px;">已启用</span>' : '<span class="badge muted" style="margin-left:6px;">未启用</span>'}
-              ${m.is_primary ? '<span class="badge ok" style="margin-left:6px;">主要模型</span>' : ''}
-              ${m.is_fallback ? '<span class="badge blue" style="margin-left:6px;">备用模型</span>' : ''}
-              ${m.loaded ? '<span class="badge blue" style="margin-left:6px;">已驻留内存</span>' : ''}
-              ${m.ready ? `<span class="badge ok" style="margin-left:6px;">已就绪 (${m.disk_mb} MB)</span>` : `<span class="badge warn" style="margin-left:6px;">未下载 (${m.size_hint})</span>`}
-              <div class="sub" style="margin:4px 0 0;">${m.description}</div>
-              <div class="sub" style="margin:2px 0 0;">标识: <code>${m.ref}</code> · 目录: <code>${m.dir}</code></div>
+              <strong class="font-display">${m.name}</strong>
+              ${m.is_primary ? '<span class="tag ok" style="margin-left:6px;">PRIMARY</span>' : ''}
+              ${m.is_fallback ? '<span class="tag blue" style="margin-left:6px;">FALLBACK</span>' : ''}
+              ${m.loaded ? '<span class="tag blue" style="margin-left:4px;">IN RAM</span>' : ''}
+              <span class="tag ${m.ready ? 'ok' : ''}" style="margin-left:4px;">${m.ready ? `READY ${m.disk_mb}MB` : m.size_hint}</span>
+              <div class="muted" style="font-size:12px; margin-top:4px;">${m.description}</div>
+              <div class="font-mono muted" style="font-size:10.5px; margin-top:2px;">${m.ref} · ${m.dir}</div>
             </div>
-            <div class="row">
-              <button class="btn ${m.enabled ? 'sec' : 'ok'}" onclick="toggleOffline('${m.id}', ${!m.enabled})">${m.enabled ? '停用' : '启用'}</button>
-              <button class="btn ok" ${(!m.enabled || m.is_primary) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'primary')">设为主模型</button>
-              <button class="btn" ${(!m.enabled || m.is_fallback) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'fallback')">设为备用</button>
-              <button class="btn sec" ${downloading ? 'disabled' : ''} onclick="downloadOffline('${m.id}')">${m.ready ? '重新下载' : '一键下载'}</button>
-              ${m.ready && m.enabled ? `<button class="btn sec" onclick="preloadOffline('${m.id}')">预加载</button>` : ''}
+            <div class="flex-row">
+              <button class="btn sm ${m.enabled ? '' : 'ok'}" onclick="toggleOffline('${m.id}', ${!m.enabled})">${m.enabled ? 'DISABLE' : 'ENABLE'}</button>
+              <button class="btn sm ok" ${(!m.enabled || m.is_primary) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'primary')">PRIMARY</button>
+              <button class="btn sm" ${(!m.enabled || m.is_fallback) ? 'disabled' : ''} onclick="quickSetRole('${m.ref}', 'fallback')">FALLBACK</button>
+              <button class="btn sm primary" ${downloading ? 'disabled' : ''} onclick="downloadOffline('${m.id}')">${m.ready ? 'RE-DL' : 'DOWNLOAD'}</button>
+              ${m.ready && m.enabled ? `<button class="btn sm" onclick="preloadOffline('${m.id}')">LOAD</button>` : ''}
             </div>
           </div>
           ${(downloading || dl.status === 'error' || dl.status === 'ready') ? `
             <div style="margin-top:8px;">
-              <div class="sub" style="margin:0;">${dl.message} ${downloading ? `(${pct}%)` : ''}</div>
-              <div class="progress"><div style="width:${dl.status === 'ready' ? 100 : pct}%"></div></div>
+              <div class="font-mono muted" style="font-size:10.5px;">${dl.message} ${downloading ? pct + '%' : ''}</div>
+              <div class="bar-track"><div class="bar-fill" style="width:${dl.status === 'ready' ? 100 : pct}%"></div></div>
             </div>` : ''}
         `;
         box.appendChild(div);
@@ -529,66 +894,81 @@
       else if (!anyDownloading && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     }
 
+    function renderPlugins(plugins) {
+      const box = document.getElementById("pluginList");
+      box.innerHTML = "";
+      plugins.forEach(p => {
+        const div = document.createElement("div");
+        div.className = "row-item" + (!p.enabled ? " is-disabled" : "");
+        div.innerHTML = `
+          <div class="flex-row between">
+            <div>
+              <strong class="font-display" style="font-size:15px;">${p.name}</strong>
+              <span class="tag" style="margin-left:8px;">v${p.version}</span>
+              <span class="tag ${p.enabled ? 'ok' : ''}" style="margin-left:4px;">${p.enabled ? 'ENABLED' : 'DISABLED'}</span>
+              <div class="muted" style="margin-top:5px;">${p.description}</div>
+              <div class="font-mono muted" style="font-size:11px; margin-top:4px;">ID: ${p.id} · API: /plugins/${p.id}/*</div>
+            </div>
+            <button class="btn ${p.enabled ? '' : 'primary'}" onclick="togglePlugin('${p.id}', ${!p.enabled})">
+              ${p.enabled ? 'DISABLE PLUGIN' : 'ENABLE PLUGIN'}
+            </button>
+          </div>`;
+        box.appendChild(div);
+      });
+    }
+
+    // ---- OVERVIEW ACTIONS ----
     async function saveRouting() {
-      const pm = document.getElementById("primarySelect").value;
-      const fm = document.getElementById("fallbackSelect").value;
-      const ms = Number(document.getElementById("fallbackTimeoutMs").value);
-      const parallel = document.getElementById("parallelOfflineFallback").checked;
       try {
         const res = await api("/admin/routing", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          method: "PUT", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            primary_model: pm,
-            fallback_model: fm,
-            fallback_timeout_ms: ms,
-            parallel_offline_fallback: parallel,
+            primary_model: document.getElementById("primarySelect").value,
+            fallback_model: document.getElementById("fallbackSelect").value,
+            fallback_timeout_ms: Number(document.getElementById("fallbackTimeoutMs").value),
+            parallel_offline_fallback: document.getElementById("parallelOfflineFallback").checked,
           }),
         });
-        renderState(res);
-        toast("主备路由已热切换生效");
-      } catch (e) { toast("切换失败：" + e.message); }
+        renderState(res); toast("ROUTING UPDATED");
+      } catch (e) { toast("ERROR: " + e.message); }
     }
 
     async function quickSetRole(ref, role) {
       let pm = currentState.config.routing.primary_model || "";
       let fm = currentState.config.routing.fallback_model || "";
-      if (role === "primary") {
-        pm = ref;
-        if (fm === ref) fm = "";
-      } else {
-        fm = ref;
-        if (pm === ref) pm = "";
-      }
+      if (role === "primary") { pm = ref; if (fm === ref) fm = ""; }
+      else { fm = ref; if (pm === ref) pm = ""; }
       try {
-        const res = await api("/admin/routing", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
+        renderState(await api("/admin/routing", {
+          method: "PUT", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ primary_model: pm, fallback_model: fm }),
-        });
-        renderState(res);
-        toast(role === "primary" ? "已设为主要模型" : "已设为备用模型");
-      } catch (e) { toast("设置失败：" + e.message); }
+        }));
+        toast(role === "primary" ? "SET PRIMARY" : "SET FALLBACK");
+      } catch (e) { toast("ERROR: " + e.message); }
     }
 
     async function toggleOnline(id, enabled) {
-      const res = await api("/admin/online/toggle/" + encodeURIComponent(id), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      renderState(await api("/admin/online/toggle/" + encodeURIComponent(id), {
+        method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled }),
-      });
-      renderState(res);
-      toast(enabled ? "已启用在线模型" : "已停用在线模型");
+      }));
+      toast(enabled ? "ONLINE ENABLED" : "ONLINE DISABLED");
     }
 
     async function toggleOffline(id, enabled) {
-      const res = await api("/admin/offline/toggle/" + encodeURIComponent(id), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      renderState(await api("/admin/offline/toggle/" + encodeURIComponent(id), {
+        method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled }),
-      });
-      renderState(res);
-      toast(enabled ? "已启用离线模型" : "已停用离线模型");
+      }));
+      toast(enabled ? "OFFLINE ENABLED" : "OFFLINE DISABLED");
+    }
+
+    async function togglePlugin(id, enabled) {
+      renderState(await api("/admin/plugins/" + encodeURIComponent(id) + "/toggle", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      }));
+      toast(enabled ? "PLUGIN ENABLED" : "PLUGIN DISABLED");
     }
 
     function toggleProviderTypeFields() {
@@ -596,27 +976,22 @@
       document.getElementById("ep_doubao_fields").classList.toggle("hidden", t !== "doubao_ime");
       document.getElementById("ep_http_fields").classList.toggle("hidden", t === "doubao_ime");
     }
-
     function openNewProviderForm() {
       document.getElementById("editorTitle").textContent = "新增在线模型";
       document.getElementById("ep_id").disabled = false;
       document.getElementById("ep_id").value = "online-" + Math.random().toString(36).slice(2, 6);
-      document.getElementById("ep_name").value = "";
+      ["ep_name", "ep_api_base", "ep_api_key", "ep_model"].forEach(i => document.getElementById(i).value = "");
       document.getElementById("ep_type").value = "openai_compat";
       document.getElementById("ep_timeout").value = 10000;
-      document.getElementById("ep_api_base").value = "";
-      document.getElementById("ep_api_key").value = "";
-      document.getElementById("ep_model").value = "";
       document.getElementById("ep_lang").value = "zh";
       document.getElementById("ep_enabled").checked = false;
       toggleProviderTypeFields();
       document.getElementById("providerEditor").classList.remove("hidden");
     }
-
     function editProvider(id) {
       const p = currentState.config.online_providers.find(x => x.id === id);
       if (!p) return;
-      document.getElementById("editorTitle").textContent = "编辑在线模型: " + p.name;
+      document.getElementById("editorTitle").textContent = "编辑: " + p.name;
       document.getElementById("ep_id").value = p.id;
       document.getElementById("ep_id").disabled = true;
       document.getElementById("ep_name").value = p.name;
@@ -633,112 +1008,108 @@
       toggleProviderTypeFields();
       document.getElementById("providerEditor").classList.remove("hidden");
     }
-
     function closeProviderEditor() { document.getElementById("providerEditor").classList.add("hidden"); }
-
     async function saveProvider() {
-      const payload = {
-        id: document.getElementById("ep_id").value.trim(),
-        name: document.getElementById("ep_name").value.trim() || document.getElementById("ep_id").value.trim(),
-        type: document.getElementById("ep_type").value,
-        enabled: document.getElementById("ep_enabled").checked,
-        timeout_ms: Number(document.getElementById("ep_timeout").value),
-        api_base: document.getElementById("ep_api_base").value.trim(),
-        api_key: document.getElementById("ep_api_key").value.trim(),
-        model: document.getElementById("ep_model").value.trim(),
-        language: document.getElementById("ep_lang").value.trim(),
-        ws_url: document.getElementById("ep_ws_url").value.trim(),
-        app_key: document.getElementById("ep_app_key").value.trim(),
-        frame_pace_ms: Number(document.getElementById("ep_pace").value),
-      };
       try {
         const res = await api("/admin/online/providers", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: document.getElementById("ep_id").value.trim(),
+            name: document.getElementById("ep_name").value.trim() || document.getElementById("ep_id").value.trim(),
+            type: document.getElementById("ep_type").value,
+            enabled: document.getElementById("ep_enabled").checked,
+            timeout_ms: Number(document.getElementById("ep_timeout").value),
+            api_base: document.getElementById("ep_api_base").value.trim(),
+            api_key: document.getElementById("ep_api_key").value.trim(),
+            model: document.getElementById("ep_model").value.trim(),
+            language: document.getElementById("ep_lang").value.trim(),
+            ws_url: document.getElementById("ep_ws_url").value.trim(),
+            app_key: document.getElementById("ep_app_key").value.trim(),
+            frame_pace_ms: Number(document.getElementById("ep_pace").value),
+          }),
         });
-        closeProviderEditor();
-        renderState(res);
-        toast("在线模型已保存");
-      } catch (e) { toast("保存失败：" + e.message); }
+        closeProviderEditor(); renderState(res); toast("PROVIDER SAVED");
+      } catch (e) { toast("ERROR: " + e.message); }
     }
-
     async function deleteProvider(id) {
-      if (!confirm("确定删除在线模型 " + id + " 吗？")) return;
-      const res = await api("/admin/online/providers/" + encodeURIComponent(id), { method: "DELETE" });
-      renderState(res);
-      toast("已删除在线模型");
+      if (!confirm("删除在线模型 " + id + " ?")) return;
+      renderState(await api("/admin/online/providers/" + encodeURIComponent(id), { method: "DELETE" }));
+      toast("DELETED");
     }
-
     async function downloadOffline(id) {
-      const mirror = document.getElementById("offline_mirror").value.trim();
       try {
-        const res = await api("/admin/offline/download/" + encodeURIComponent(id), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mirror }),
-        });
-        renderState(res);
-        toast("已启动后台下载 " + id);
-      } catch (e) { toast("下载启动失败：" + e.message); }
+        renderState(await api("/admin/offline/download/" + encodeURIComponent(id), {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mirror: document.getElementById("offline_mirror").value.trim() }),
+        }));
+        toast("DOWNLOAD STARTED");
+      } catch (e) { toast("ERROR: " + e.message); }
     }
-
     async function preloadOffline(id) {
-      try {
-        const res = await api("/admin/offline/preload/" + encodeURIComponent(id), { method: "POST" });
-        renderState(res);
-        toast("已预加载到内存");
-      } catch (e) { toast("预加载失败：" + e.message); }
+      try { renderState(await api("/admin/offline/preload/" + encodeURIComponent(id), { method: "POST" })); toast("LOADED INTO RAM"); }
+      catch (e) { toast("ERROR: " + e.message); }
     }
-
-    async function unloadOffline() {
-      const res = await api("/admin/offline/unload", { method: "POST" });
-      renderState(res);
-      toast("已释放离线模型内存");
-    }
+    async function unloadOffline() { renderState(await api("/admin/offline/unload", { method: "POST" })); toast("RAM RELEASED"); }
+    async function resetDevice() { const r = await api("/admin/online/reset-device", { method: "POST" }); toast(r.message); }
 
     async function saveGlobalSettings() {
-      const patch = {
-        offline: {
-          language: document.getElementById("offline_language").value,
-          num_threads: Number(document.getElementById("offline_threads").value),
-          use_itn: document.getElementById("offline_itn").checked,
-          use_vad: document.getElementById("offline_vad").checked,
-          download_mirror: document.getElementById("offline_mirror").value.trim(),
-        },
-        polish: {
-          rule_clean_enabled: document.getElementById("polish_rule_clean").checked,
-          enabled: document.getElementById("polish_enabled").checked,
-          api_base: document.getElementById("polish_api_base").value.trim(),
-          api_key: document.getElementById("polish_api_key").value.trim(),
-          model: document.getElementById("polish_model").value.trim(),
-          timeout_sec: Number(document.getElementById("polish_timeout").value),
-          min_chars_to_polish: Number(document.getElementById("polish_min_chars").value),
-          system_prompt: document.getElementById("polish_prompt").value,
-          system_prompt_en: document.getElementById("polish_prompt_en").value,
-        },
-      };
       try {
-        const res = await api("/admin/config", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(patch),
-        });
-        renderState(res);
-        toast("全局与润色配置已保存");
-      } catch (e) { toast("保存失败：" + e.message); }
+        renderState(await api("/admin/config", {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            offline: {
+              language: document.getElementById("offline_language").value,
+              num_threads: Number(document.getElementById("offline_threads").value),
+              use_itn: document.getElementById("offline_itn").checked,
+              use_vad: document.getElementById("offline_vad").checked,
+              download_mirror: document.getElementById("offline_mirror").value.trim(),
+            },
+            polish: {
+              rule_clean_enabled: document.getElementById("polish_rule_clean").checked,
+              enabled: document.getElementById("polish_enabled").checked,
+              api_base: document.getElementById("polish_api_base").value.trim(),
+              api_key: document.getElementById("polish_api_key").value.trim(),
+              model: document.getElementById("polish_model").value.trim(),
+              timeout_sec: Number(document.getElementById("polish_timeout").value),
+              min_chars_to_polish: Number(document.getElementById("polish_min_chars").value),
+              system_prompt: document.getElementById("polish_prompt").value,
+              system_prompt_en: document.getElementById("polish_prompt_en").value,
+            },
+          }),
+        }));
+        toast("SETTINGS SAVED");
+      } catch (e) { toast("ERROR: " + e.message); }
     }
 
-    async function resetDevice() {
-      const res = await api("/admin/online/reset-device", { method: "POST" });
-      toast(res.message);
+    async function copyText(txt) {
+      try { await navigator.clipboard.writeText(txt); toast("COPIED"); } catch { prompt("COPY:", txt); }
+    }
+    async function createApiKey() {
+      try {
+        const res = await api("/admin/api-keys", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: document.getElementById("newKeyName").value.trim(), key: document.getElementById("newKeyValue").value.trim() }),
+        });
+        document.getElementById("newKeyName").value = "";
+        document.getElementById("newKeyValue").value = "";
+        renderState(res); toast("CREATED: " + res.created.key);
+      } catch (e) { toast("ERROR: " + e.message); }
+    }
+    async function toggleApiKey(id, enabled) {
+      renderState(await api(`/admin/api-keys/${encodeURIComponent(id)}/toggle`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }),
+      }));
+    }
+    async function deleteApiKey(id) {
+      if (!confirm("删除该 API Key?")) return;
+      renderState(await api(`/admin/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }));
     }
 
     async function runTest(blobFile = null) {
       const file = blobFile || document.getElementById("testFile").files[0];
-      if (!file) { toast("请先选择音频文件或点击麦克风录音"); return; }
+      if (!file) { toast("请先选择音频文件或录音"); return; }
       const out = document.getElementById("testOut");
-      out.textContent = "识别与润色中...";
+      out.textContent = "TRANSCRIBING...";
       const fd = new FormData();
       fd.append("file", file, file.name || "record.webm");
       fd.append("model", document.getElementById("testModel").value);
@@ -747,34 +1118,343 @@
       try {
         const res = await api("/admin/test/transcribe", { method: "POST", body: fd });
         out.textContent = JSON.stringify(res, null, 2);
-      } catch (e) { out.textContent = "错误：" + e.message; }
+        setTimeout(refreshCorpusStats, 800);
+      } catch (e) { out.textContent = "ERROR: " + e.message; }
     }
-
     async function toggleRecord() {
       const btn = document.getElementById("btnRec");
       if (mediaRecorder && mediaRecorder.state === "recording") {
-        mediaRecorder.stop();
-        btn.textContent = "🎙️ 浏览器麦克风录音";
-        return;
+        mediaRecorder.stop(); btn.textContent = "REC MIC"; return;
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         recChunks = [];
         mediaRecorder = new MediaRecorder(stream);
-        mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recChunks.push(e.data); };
+        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
         mediaRecorder.onstop = () => {
           stream.getTracks().forEach(t => t.stop());
           runTest(new Blob(recChunks, { type: "audio/webm" }));
         };
-        mediaRecorder.start();
-        btn.textContent = "⏹️ 停止录音并识别";
-      } catch (e) { toast("无法获取麦克风权限（非 localhost 需 HTTPS）：" + e.message); }
+        mediaRecorder.start(); btn.textContent = "STOP REC";
+      } catch (e) { toast("MIC ERROR: " + e.message); }
+    }
+    async function fetchDebugLast() {
+      document.getElementById("testOut").textContent = JSON.stringify(await api("/debug/last"), null, 2);
     }
 
-    async function fetchDebugLast() {
-      const data = await api("/debug/last");
-      document.getElementById("testOut").textContent = JSON.stringify(data, null, 2);
+    // ===================== CORPUS STUDIO PLUGIN =====================
+    async function refreshCorpusStats() {
+      try {
+        const s = await api("/plugins/corpus_studio/stats");
+        document.getElementById("kpiCorpusMin").textContent = s.verified_minutes.toFixed(1) + "m";
+        document.getElementById("kpiCorpusCount").textContent = `${s.verified_count} / ${s.total_count} clips`;
+        document.getElementById("cKpiTotal").textContent = s.total_count;
+        document.getElementById("cKpiPending").textContent = `${s.pending_count} pending`;
+        document.getElementById("cKpiVerified").textContent = s.verified_count;
+        const pct = s.total_count ? Math.round((s.verified_count / s.total_count) * 100) : 0;
+        document.getElementById("cKpiPct").textContent = pct + "%";
+        document.getElementById("cKpiVerMin").textContent = s.verified_minutes.toFixed(1) + "m";
+        document.getElementById("cKpiTotMin").textContent = `of ${s.total_minutes.toFixed(1)}m`;
+        document.getElementById("cKpiDisk").textContent = s.disk_mb.toFixed(1);
+        document.getElementById("footerMeta").textContent = `CORPUS: ${s.corpus_dir} · ${s.total_count} RECORDS · ${s.disk_mb} MB`;
+
+        const dayBox = document.getElementById("dayList");
+        dayBox.innerHTML = `<button class="day-btn ${selectedDay === '' ? 'active' : ''}" onclick="selectDay('')">
+          <span>全部日期</span><span class="font-mono tnum muted">${s.total_count}</span></button>` +
+          s.days.map(d => `<button class="day-btn ${selectedDay === d.day ? 'active' : ''}" onclick="selectDay('${d.day}')">
+            <span class="font-mono">${d.day}</span>
+            <span class="font-mono tnum muted">${d.verified}/${d.count} · ${(d.duration_sec/60).toFixed(1)}m</span>
+          </button>`).join("");
+      } catch {}
     }
+
+    function selectDay(day) { selectedDay = day; refreshCorpusStats(); loadCorpusItems(); }
+
+    function buildCorpusQuery() {
+      const p = new URLSearchParams();
+      if (selectedDay) p.set("day", selectedDay);
+      const st = document.getElementById("cStatus").value;
+      if (st && st !== "all") p.set("status", st);
+      const q = document.getElementById("cSearch").value.trim();
+      if (q) p.set("q", q);
+      const dur = document.getElementById("cDurPreset").value;
+      if (dur) { const [a, b] = dur.split("-"); p.set("min_dur", a); p.set("max_dur", b); }
+      return p;
+    }
+
+    async function loadCorpusItems() {
+      const p = buildCorpusQuery();
+      const data = await api("/plugins/corpus_studio/items?" + p.toString());
+      corpusItems = data.items || [];
+      renderCorpusList();
+    }
+
+    function escHtml(s) {
+      return (s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    function renderCorpusList() {
+      const box = document.getElementById("corpusList");
+      if (!corpusItems.length) {
+        box.innerHTML = `<div class="panel-body muted">当前筛选条件下没有语音记录。</div>`;
+        return;
+      }
+      box.innerHTML = "";
+      corpusItems.forEach((it, idx) => {
+        const div = document.createElement("div");
+        div.id = "crow-" + idx;
+        div.className = "sub-row" +
+          (idx === currentPlayIndex ? " playing" : "") +
+          (it.status === "verified" ? " verified" : it.status === "discarded" ? " discarded" : "");
+        const ts = new Date(it.created_at * 1000).toLocaleTimeString();
+        const srK = (it.sample_rate / 1000).toFixed(1).replace(/\.0$/, "") + "kHz";
+        div.innerHTML = `
+          <div>
+            <div class="font-mono tnum" style="font-size:11px;font-weight:600;">${ts}</div>
+            <div class="font-mono tnum muted" style="font-size:10.5px;">${Number(it.duration_sec).toFixed(2)}s · ${srK}</div>
+            <div class="font-mono muted" style="font-size:10px;margin-top:2px;">${escHtml(it.engine.split(" ")[0])}</div>
+          </div>
+          <div>
+            <input class="sub-input" id="cinput-${idx}" value="${escHtml(it.corrected_text)}"
+              onfocus="if(currentPlayIndex!==${idx}) playClip(${idx}, false)"
+              onkeydown="handleRowKey(event, ${idx})"
+              onblur="saveRowText(${idx})" />
+            <div class="font-mono muted" style="font-size:10.5px; padding-left:6px; margin-top:2px;">
+              RAW: ${escHtml(it.raw_text)}
+            </div>
+          </div>
+          <div class="flex-row">
+            <button class="btn sm primary" onclick="playClip(${idx}, true)">▶</button>
+            <button class="btn sm ok ${it.status==='verified'?'solid':''}" title="标为已校对 (可用于 TTS)" onclick="setRowStatus(${idx}, 'verified')">✓</button>
+            <button class="btn sm" title="标为废弃" onclick="setRowStatus(${idx}, 'discarded')">✕</button>
+            <button class="btn sm err" title="永久删除音频与记录" onclick="delCorpusItem(${idx})">DEL</button>
+          </div>`;
+        box.appendChild(div);
+      });
+    }
+
+    async function handleRowKey(e, idx) {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        await setRowStatus(idx, "verified", true);
+        if (idx + 1 < corpusItems.length) {
+          const nextIn = document.getElementById("cinput-" + (idx + 1));
+          if (nextIn) nextIn.focus();
+          playClip(idx + 1, true);
+        }
+      }
+    }
+
+    async function saveRowText(idx) {
+      const it = corpusItems[idx];
+      const el = document.getElementById("cinput-" + idx);
+      if (!it || !el) return;
+      const val = el.value.trim();
+      if (val === it.corrected_text) return;
+      const res = await api("/plugins/corpus_studio/items/" + encodeURIComponent(it.id), {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ corrected_text: val }),
+      });
+      corpusItems[idx] = res.item;
+      toast("SAVED");
+    }
+
+    async function setRowStatus(idx, status, alsoSaveText = false) {
+      const it = corpusItems[idx];
+      if (!it) return;
+      const payload = { status };
+      const el = document.getElementById("cinput-" + idx);
+      if (el) payload.corrected_text = el.value.trim();
+      const res = await api("/plugins/corpus_studio/items/" + encodeURIComponent(it.id), {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      corpusItems[idx] = res.item;
+      renderCorpusList();
+      refreshCorpusStats();
+      toast(status === "verified" ? "VERIFIED FOR TTS" : "MARKED DISCARDED");
+    }
+
+    async function delCorpusItem(idx) {
+      const it = corpusItems[idx];
+      if (!it || !confirm("永久删除该录音文件与字幕？")) return;
+      await api("/plugins/corpus_studio/items/" + encodeURIComponent(it.id), { method: "DELETE" });
+      corpusItems.splice(idx, 1);
+      renderCorpusList();
+      refreshCorpusStats();
+      toast("DELETED");
+    }
+
+    async function doBatchReplace() {
+      const find = document.getElementById("cFind").value;
+      const replace = document.getElementById("cReplace").value;
+      if (!find) { toast("请输入要查找的内容"); return; }
+      const res = await api("/plugins/corpus_studio/batch-replace", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ find, replace, day: selectedDay, status: document.getElementById("cStatus").value }),
+      });
+      toast(`REPLACED IN ${res.changed} ITEMS`);
+      loadCorpusItems();
+    }
+
+    async function downloadWithAuth(url, fallbackName) {
+      const resp = await fetch(url, { headers: { "X-Admin-Secret": getSecret() } });
+      if (!resp.ok) { toast("导出失败: " + await resp.text()); return; }
+      const blob = await resp.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      const cd = resp.headers.get("Content-Disposition") || "";
+      const m = cd.match(/filename="([^"]+)"/);
+      a.download = (m && m[1]) || fallbackName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+
+    function exportSub(fmt) {
+      const p = new URLSearchParams({ fmt, status: document.getElementById("cStatus").value });
+      if (selectedDay) p.set("day", selectedDay);
+      downloadWithAuth("/plugins/corpus_studio/export/subtitles?" + p.toString(), "subtitles." + fmt);
+    }
+
+    function exportTtsZip() {
+      const st = document.getElementById("cStatus").value;
+      const p = new URLSearchParams({
+        status: st === "all" ? "verified" : st,
+        speaker: document.getElementById("ttsSpeaker").value.trim() || "me",
+        sample_rate: document.getElementById("ttsSampleRate").value,
+      });
+      if (selectedDay) p.set("day", selectedDay);
+      const dur = document.getElementById("cDurPreset").value;
+      if (dur) { const [a, b] = dur.split("-"); p.set("min_dur", a); p.set("max_dur", b); }
+      toast("正在打包 TTS 语料 ZIP...");
+      downloadWithAuth("/plugins/corpus_studio/export/tts-zip?" + p.toString(), "tts_corpus.zip");
+    }
+
+    // ---- WAVEFORM PLAYER ----
+    async function playClip(idx, autoplay = true) {
+      if (idx < 0 || idx >= corpusItems.length) return;
+      currentPlayIndex = idx;
+      document.querySelectorAll(".sub-row").forEach((el, i) => el.classList.toggle("playing", i === idx));
+      const it = corpusItems[idx];
+      let url = audioBlobCache[it.id];
+      if (!url) {
+        const resp = await fetch("/plugins/corpus_studio/audio/" + encodeURIComponent(it.id), {
+          headers: { "X-Admin-Secret": getSecret() },
+        });
+        const buf = await resp.arrayBuffer();
+        url = URL.createObjectURL(new Blob([buf], { type: "audio/flac" }));
+        audioBlobCache[it.id] = url;
+        decodeWaveform(buf.slice(0));
+      } else {
+        fetch(url).then(r => r.arrayBuffer()).then(b => decodeWaveform(b));
+      }
+      audioEl.src = url;
+      audioEl.playbackRate = Number(document.getElementById("playSpeed").value);
+      audioEl.loop = loopEnabled;
+      if (autoplay) {
+        audioEl.play().catch(() => {});
+        document.getElementById("btnWavePlay").textContent = "PAUSE";
+      }
+      startWaveLoop();
+    }
+
+    async function decodeWaveform(arrayBuf) {
+      try {
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const decoded = await ac.decodeAudioData(arrayBuf);
+        const ch = decoded.getChannelData(0);
+        const bars = 180;
+        const step = Math.max(1, Math.floor(ch.length / bars));
+        const peaks = [];
+        for (let i = 0; i < bars; i++) {
+          let max = 0;
+          for (let j = 0; j < step; j++) {
+            const v = Math.abs(ch[i * step + j] || 0);
+            if (v > max) max = v;
+          }
+          peaks.push(max);
+        }
+        wavePeaks = peaks;
+        ac.close();
+        drawWaveform();
+      } catch {
+        wavePeaks = [];
+        drawWaveform();
+      }
+    }
+
+    function drawWaveform() {
+      const c = document.getElementById("waveCanvas");
+      if (!c) return;
+      const ctx = c.getContext("2d");
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+      const prog = audioEl.duration ? (audioEl.currentTime / audioEl.duration) : 0;
+      const n = wavePeaks.length || 120;
+      const bw = w / n;
+      for (let i = 0; i < n; i++) {
+        const amp = wavePeaks.length ? Math.max(0.08, wavePeaks[i]) : 0.12;
+        const bh = amp * (h - 10);
+        const x = i * bw;
+        const y = (h - bh) / 2;
+        ctx.fillStyle = (i / n) <= prog ? "#2D5BFF" : "rgba(27,29,33,0.22)";
+        ctx.fillRect(x, y, Math.max(1, bw - 1.5), bh);
+      }
+      const fmtT = s => {
+        if (!isFinite(s)) return "00:00";
+        const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+        return `${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
+      };
+      document.getElementById("waveTime").textContent = `${fmtT(audioEl.currentTime)} / ${fmtT(audioEl.duration)}`;
+    }
+
+    function startWaveLoop() {
+      cancelAnimationFrame(waveRaf);
+      const tick = () => {
+        drawWaveform();
+        if (!audioEl.paused) waveRaf = requestAnimationFrame(tick);
+      };
+      waveRaf = requestAnimationFrame(tick);
+    }
+
+    audioEl.addEventListener("ended", () => {
+      document.getElementById("btnWavePlay").textContent = "PLAY";
+      drawWaveform();
+    });
+    document.getElementById("waveCanvas").addEventListener("click", e => {
+      if (!audioEl.duration) return;
+      const rect = e.target.getBoundingClientRect();
+      audioEl.currentTime = ((e.clientX - rect.left) / rect.width) * audioEl.duration;
+      drawWaveform();
+    });
+
+    function toggleWavePlay() {
+      if (currentPlayIndex < 0 && corpusItems.length) { playClip(0, true); return; }
+      if (audioEl.paused) { audioEl.play().catch(() => {}); document.getElementById("btnWavePlay").textContent = "PAUSE"; startWaveLoop(); }
+      else { audioEl.pause(); document.getElementById("btnWavePlay").textContent = "PLAY"; }
+    }
+    function playStep(delta) {
+      if (!corpusItems.length) return;
+      const next = Math.max(0, Math.min(corpusItems.length - 1, currentPlayIndex + delta));
+      playClip(next, true);
+    }
+    function toggleLoop() {
+      loopEnabled = !loopEnabled;
+      audioEl.loop = loopEnabled;
+      document.getElementById("btnLoop").textContent = loopEnabled ? "LOOP: ON" : "LOOP: OFF";
+    }
+    function updatePlaySpeed() { audioEl.playbackRate = Number(document.getElementById("playSpeed").value); }
+
+    // Global Space shortcut in Corpus Studio (when not typing in an input)
+    document.addEventListener("keydown", e => {
+      if (e.code === "Space" && !document.getElementById("tab-corpus").classList.contains("hidden")) {
+        const tag = (document.activeElement && document.activeElement.tagName) || "";
+        if (!["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(tag)) {
+          e.preventDefault();
+          toggleWavePlay();
+        }
+      }
+    });
 
     if (getSecret()) {
       document.getElementById("secretInput").value = getSecret();

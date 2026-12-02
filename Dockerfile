@@ -6,7 +6,8 @@ ARG PIP_INDEX_URL=""
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DATA_DIR=/data \
-    MODELS_DIR=/data/models
+    MODELS_DIR=/data/models \
+    CORPUS_DIR=/data/corpus
 
 RUN if [ -n "$APT_MIRROR" ]; then \
       if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
@@ -30,7 +31,7 @@ RUN if [ -n "$PIP_INDEX_URL" ]; then \
 
 COPY app ./app
 
-RUN mkdir -p /data /data/models
+RUN mkdir -p /data /data/models /data/corpus
 
 EXPOSE 8000
 

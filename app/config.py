@@ -137,6 +137,7 @@ class AppConfig(BaseModel):
     offline: OfflineASRConfig = Field(default_factory=OfflineASRConfig)
     polish: PolishConfig = Field(default_factory=PolishConfig)
     api_keys: List[ApiKeyItem] = Field(default_factory=list)
+    plugins: Dict[str, bool] = Field(default_factory=lambda: {"corpus_studio": True})
 
     def is_model_enabled(self, ref: str) -> bool:
         if not ref or ":" not in ref:
@@ -368,6 +369,13 @@ class ConfigStore:
                 self._save(self._cfg)
                 return True
         return False
+
+    def toggle_plugin(self, plugin_id: str, enabled: bool) -> AppConfig:
+        cfg = self._cfg.model_copy(deep=True)
+        cfg.plugins[plugin_id] = enabled
+        self._save(cfg)
+        self._cfg = cfg
+        return cfg
 
 
 config_store = ConfigStore()

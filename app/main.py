@@ -13,11 +13,16 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from app.config import OnlineProviderConfig, config_store, get_admin_secret
 from app.doubao_online import device_manager
 from app.offline_manager import OFFLINE_CATALOG, offline_manager
+from app.plugins.base import plugin_registry
+from app.plugins.corpus_studio import corpus_studio_plugin
 from app.scheduler import LAST_DEBUG, run_transcription_pipeline
 
 STATIC_DIR = Path(__file__).parent / "static"
 
-app = FastAPI(title="Primary/Fallback Multi-Model OpenAI ASR Server", version="2.1.0")
+app = FastAPI(title="Multi-Model ASR & Corpus Studio", version="0.2.0")
+
+# Register built-in plugins
+plugin_registry.register(corpus_studio_plugin)
 
 BASE_OPENAI_MODELS = [
     {"id": "auto-polish", "object": "model", "owned_by": "asr-server"},
@@ -109,6 +114,16 @@ async def _handle_transcription(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+    # Fire plugin hooks in background so ASR latency is unaffected
+    asyncio.create_task(
+        plugin_registry.dispatch_transcription_complete(
+            enabled_map=cfg.plugins,
+            audio_bytes=audio_bytes,
+            filename=file.filename or "audio.wav",
+            result=res,
+        )
+    )
+
     fmt = (response_format or "json").lower()
     if fmt == "text":
         return PlainTextResponse(content=res["text"])
@@ -151,6 +166,17 @@ async def debug_last() -> Dict[str, Any]:
 
 def _full_state() -> Dict[str, Any]:
     cfg = config_store.get()
+    plugins_list = [
+        {
+            "id": p.manifest.id,
+            "name": p.manifest.name,
+            "version": p.manifest.version,
+            "description": p.manifest.description,
+            "nav_label": p.manifest.nav_label,
+            "enabled": bool(cfg.plugins.get(p.manifest.id, p.manifest.default_enabled)),
+        }
+        for p in plugin_registry.all()
+    ]
     return {
         "config": cfg.model_dump(),
         "offline_status": offline_manager.status_all(
@@ -158,6 +184,7 @@ def _full_state() -> Dict[str, Any]:
             primary_ref=cfg.routing.primary_model,
             fallback_ref=cfg.routing.fallback_model,
         ),
+        "plugins": plugins_list,
         "last_debug": LAST_DEBUG,
     }
 
@@ -323,3 +350,16 @@ async def admin_preload_offline(model_id: str) -> Dict[str, Any]:
 async def admin_unload_offline() -> Dict[str, Any]:
     offline_manager.unload()
     return {"ok": True, **_full_state()}
+
+
+@app.post("/admin/plugins/{plugin_id}/toggle", dependencies=[Depends(verify_admin)])
+async def admin_toggle_plugin(plugin_id: str, request: Request) -> Dict[str, Any]:
+    if not plugin_registry.get(plugin_id):
+        raise HTTPException(status_code=404, detail=f"插件不存在: {plugin_id}")
+    body = await request.json()
+    config_store.toggle_plugin(plugin_id, bool(body.get("enabled", False)))
+    return {"ok": True, **_full_state()}
+
+
+# Mount all registered plugin routers under /plugins/{plugin_id}
+plugin_registry.mount_all(app, verify_admin)
