@@ -385,7 +385,23 @@
           </div>
           <div class="panel">
             <div class="panel-body border-b" style="background: var(--bg);">
-              <div id="endpointInfo" class="font-mono" style="font-size:11px; color:var(--accent); word-break:break-all; margin-bottom: 12px;"></div>
+              <div class="flex-row between" style="margin-bottom: 10px;">
+                <div id="endpointInfo" class="font-mono" style="font-size:11px; color:var(--accent); word-break:break-all;"></div>
+                <button class="btn sm" onclick="copyText(location.origin + '/v1')">COPY BASE URL</button>
+              </div>
+              <div style="border:1px solid var(--hair); background:var(--surface); padding:10px 12px; margin-bottom:12px; font-size:11.5px;">
+                <div class="font-mono muted" style="font-size:10px; letter-spacing:0.14em; margin-bottom:6px;">第三方软件可填 MODEL 名称（点击复制）</div>
+                <div class="flex-row" style="gap:6px; margin-bottom:6px;">
+                  <button class="btn sm" onclick="copyText('auto-polish')" title="主备路由 + 去口水词/润色">auto-polish（推荐）</button>
+                  <button class="btn sm" onclick="copyText('whisper-1')" title="同 auto-polish，兼容 OpenAI 默认">whisper-1</button>
+                  <button class="btn sm" onclick="copyText('auto-raw')" title="主备路由，纯原文不润色">auto-raw</button>
+                  <button class="btn sm" onclick="copyText('doubao-structured')" title="主备路由 + 长语音整理">doubao-structured</button>
+                </div>
+                <div class="muted" style="font-size:11px; line-height:1.6;">
+                  · <code>auto-polish</code> / <code>whisper-1</code>：走主备路由 + 润色 &nbsp;|&nbsp; <code>auto-raw</code>：纯原文不润色 &nbsp;|&nbsp; <code>doubao-structured</code>：长语音整理<br />
+                  · 指定已启用单模型：<span id="enabledModelRefs" class="font-mono"></span>
+                </div>
+              </div>
               <div class="form-grid">
                 <div><label class="fl">备注名称</label><input id="newKeyName" type="text" placeholder="如 CherryStudio" /></div>
                 <div><label class="fl">自定义密钥 (留空自动生成)</label><input id="newKeyValue" type="text" placeholder="sk-asr-..." /></div>
@@ -765,6 +781,13 @@
         ${opts.map(o => `<option value="${o.ref}">指定: ${o.label}</option>`).join("")}
       `;
       if ([...tSel.options].some(o => o.value === prevTest)) tSel.value = prevTest;
+
+      const refsBox = document.getElementById("enabledModelRefs");
+      if (refsBox) {
+        refsBox.innerHTML = opts.length
+          ? opts.map(o => `<a href="javascript:void(0)" onclick="copyText('${o.ref}')" style="color:var(--accent);text-decoration:none;margin-right:8px;">${o.ref}</a>`).join("")
+          : "（暂无已启用模型）";
+      }
 
       // Offline global opts
       document.getElementById("offline_language").value = c.offline.language;
