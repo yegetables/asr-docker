@@ -1,6 +1,18 @@
 services:
   doubao-asr:
-    build: .
+    # ==========================================================
+    # 镜像切换（二选一：通过注释一键切换 GHCR 在线镜像 / 本地构建）
+    # ==========================================================
+    # 【方式 1：使用 GHCR 在线预构建镜像（默认）】
+    image: ghcr.io/yegetables/asr-docker:latest
+
+    # 【方式 2：本地源码构建（注释掉上面 image，取消下面 build 注释）】
+    # build:
+    #   context: .
+    #   args:
+    #     APT_MIRROR: "https://mirrors.tuna.tsinghua.edu.cn"
+    #     PIP_INDEX_URL: "https://pypi.tuna.tsinghua.edu.cn/simple"
+
     container_name: doubao-asr-server
     restart: unless-stopped
     ports:
@@ -27,9 +39,9 @@ services:
     volumes:
       # 持久化配置 (config.json) 与豆包虚拟设备缓存 (doubao_device.json)
       - ./data:/data
-      # 离线模型目录：支持网页一键下载，也可直接把宿主机已有的 sensevoice/models 目录挂载到这里
-      # 结构要求：
-      #   /data/models/sensevoice-onnx/model.int8.onnx
-      #   /data/models/sensevoice-onnx/tokens.txt
-      #   /data/models/silero/silero_vad.onnx
+      # 离线模型目录：支持网页一键下载，也可直接将本地模型 scp 到宿主机 ./models/
+      # 目录结构：
+      #   ./models/sensevoice-onnx/model.int8.onnx
+      #   ./models/sensevoice-onnx/tokens.txt
+      #   ./models/silero/silero_vad.onnx
       - ./models:/data/models
