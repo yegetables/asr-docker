@@ -673,6 +673,19 @@
     const COOKIE_NAME = "asr_admin_secret";
     const THEME_COOKIE = "asr_theme";
     let currentState = null;
+    let pollTimer = null;
+    let mediaRecorder = null;
+    let recChunks = [];
+
+    // Corpus Studio state
+    let selectedDay = "";
+    let corpusItems = [];
+    let currentPlayIndex = -1;
+    let audioEl = new Audio();
+    let loopEnabled = false;
+    let wavePeaks = [];
+    let waveRaf = null;
+    let audioBlobCache = {};
 
     function getCookie(name) {
       const m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)"));
@@ -698,19 +711,6 @@
       applyTheme(next);
     }
     applyTheme(getCookie(THEME_COOKIE) || "light");
-    let pollTimer = null;
-    let mediaRecorder = null;
-    let recChunks = [];
-
-    // Corpus Studio state
-    let selectedDay = "";
-    let corpusItems = [];
-    let currentPlayIndex = -1;
-    let audioEl = new Audio();
-    let loopEnabled = false;
-    let wavePeaks = [];
-    let waveRaf = null;
-    let audioBlobCache = {};
 
     function getSecret() { return getCookie(COOKIE_NAME); }
     function setSecretCookie(val) { setCookie(COOKIE_NAME, val); }
