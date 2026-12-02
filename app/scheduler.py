@@ -28,8 +28,8 @@ def _resolve_request_mode(model_name: str, cfg: AppConfig) -> tuple[Optional[str
     if ml in ("doubao-structured", "auto-structured", "structured"):
         return None, True, True
     if ml in ("auto-polish", "polish", "whisper-1", ""):
-        return None, cfg.polish.enabled, False
-    return None, cfg.polish.enabled, False
+        return None, True, False
+    return None, True, False
 
 
 async def _run_model_ref(ref: str, pcm16k: bytes, prompt: str, cfg: AppConfig) -> str:

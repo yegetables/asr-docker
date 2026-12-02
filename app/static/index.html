@@ -86,13 +86,24 @@
         </div>
       </div>
 
-      <!-- 接口信息 -->
+      <!-- 接口信息与 OpenAI API 密钥管理 -->
       <div class="card">
-        <h2>OpenAI 兼容接入信息 <span class="badge ok">单端口运行中</span></h2>
+        <h2>
+          <span>OpenAI 兼容接口 &amp; API 密钥管理</span>
+          <span class="badge ok">独立于控制台密码</span>
+        </h2>
         <div class="endpoint-box" id="endpointInfo"></div>
-        <div class="sub" style="margin:8px 0 0;">
-          默认调用 <code>model=auto-polish</code>（或 <code>whisper-1</code>）即走「主要模型 → 备用模型 + 润色」；<code>auto-raw</code> 不润色；<code>doubao-structured</code> 长语音整理。
+        <div class="sub" style="margin:8px 0 12px;">
+          环境变量 <code>ADMIN_SECRET</code> 仅用于登录本控制台；外部 OpenAI 客户端请使用下方创建的 API Key（<code>Authorization: Bearer sk-asr-...</code>）。
         </div>
+        <div class="grid" style="margin-bottom: 10px;">
+          <div><label>备注名称（如 CherryStudio / 手机客户端）</label><input id="newKeyName" type="text" placeholder="可选，留空自动命名" /></div>
+          <div><label>自定义密钥（可选，留空自动生成 sk-asr-...）</label><input id="newKeyValue" type="text" placeholder="留空自动随机生成" /></div>
+          <div style="display:flex;align-items:flex-end;">
+            <button class="btn ok" onclick="createApiKey()">+ 创建 OpenAI API 密钥</button>
+          </div>
+        </div>
+        <div id="apiKeyList"></div>
       </div>
 
       <!-- 1. 主备模型设置 -->
@@ -300,7 +311,7 @@
         document.getElementById("appView").classList.remove("hidden");
         const base = location.origin;
         document.getElementById("endpointInfo").textContent =
-          `Base URL: ${base}/v1   |   Transcription: POST ${base}/v1/audio/transcriptions   |   Header: Authorization: Bearer <ADMIN_SECRET>`;
+          `Base URL: ${base}/v1   |   Transcription: POST ${base}/v1/audio/transcriptions   |   Header: Authorization: Bearer <下方创建的 API Key>`;
         await refreshState();
       } catch (e) { showLogin("密钥错误：" + e.message); }
     }
@@ -365,8 +376,80 @@
       document.getElementById("polish_prompt").value = c.polish.system_prompt;
       document.getElementById("polish_prompt_en").value = c.polish.system_prompt_en || "";
 
+      renderApiKeys(c.api_keys || []);
       renderOnlineProviders(c.online_providers, c.routing);
       renderOfflineModels(data.offline_status);
+    }
+
+    function renderApiKeys(keys) {
+      const box = document.getElementById("apiKeyList");
+      box.innerHTML = "";
+      if (!keys.length) {
+        box.innerHTML = `<div class="sub" style="margin:6px 0 0;">尚未创建任何 OpenAI API Key，外部调用 <code>/v1/audio/transcriptions</code> 将被拒绝。点击上方按钮创建一个即可。</div>`;
+        return;
+      }
+      keys.forEach(k => {
+        const div = document.createElement("div");
+        div.className = "item-card" + (!k.enabled ? " disabled" : "");
+        const lastUsed = k.last_used_at ? new Date(k.last_used_at * 1000).toLocaleString() : "未使用";
+        div.innerHTML = `
+          <div class="row between">
+            <div>
+              <strong>${k.name}</strong>
+              ${k.enabled ? '<span class="badge ok" style="margin-left:6px;">启用中</span>' : '<span class="badge muted" style="margin-left:6px;">已停用</span>'}
+              <span class="badge blue" style="margin-left:6px;">调用 ${k.usage_count || 0} 次</span>
+              <div class="sub" style="margin:4px 0 0;"><code>${k.key}</code> · 最近使用: ${lastUsed}</div>
+            </div>
+            <div class="row">
+              <button class="btn sec" onclick="copyText('${k.key}')">复制</button>
+              <button class="btn ${k.enabled ? 'sec' : 'ok'}" onclick="toggleApiKey('${k.id}', ${!k.enabled})">${k.enabled ? '停用' : '启用'}</button>
+              <button class="btn err" onclick="deleteApiKey('${k.id}')">删除</button>
+            </div>
+          </div>`;
+        box.appendChild(div);
+      });
+    }
+
+    async function copyText(txt) {
+      try {
+        await navigator.clipboard.writeText(txt);
+        toast("已复制到剪贴板");
+      } catch {
+        prompt("请手动复制密钥：", txt);
+      }
+    }
+
+    async function createApiKey() {
+      const name = document.getElementById("newKeyName").value.trim();
+      const key = document.getElementById("newKeyValue").value.trim();
+      try {
+        const res = await api("/admin/api-keys", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, key }),
+        });
+        document.getElementById("newKeyName").value = "";
+        document.getElementById("newKeyValue").value = "";
+        renderState(res);
+        toast("已创建新 API Key：" + res.created.key);
+      } catch (e) { toast("创建失败：" + e.message); }
+    }
+
+    async function toggleApiKey(id, enabled) {
+      const res = await api(`/admin/api-keys/${encodeURIComponent(id)}/toggle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      renderState(res);
+      toast(enabled ? "已启用该 API Key" : "已停用该 API Key");
+    }
+
+    async function deleteApiKey(id) {
+      if (!confirm("确定删除该 OpenAI API Key 吗？")) return;
+      const res = await api(`/admin/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" });
+      renderState(res);
+      toast("已删除 API Key");
     }
 
     function renderOnlineProviders(list, routing) {
@@ -662,7 +745,7 @@
       fd.append("prompt", document.getElementById("testPrompt").value);
       fd.append("response_format", "verbose_json");
       try {
-        const res = await api("/v1/audio/transcriptions", { method: "POST", body: fd });
+        const res = await api("/admin/test/transcribe", { method: "POST", body: fd });
         out.textContent = JSON.stringify(res, null, 2);
       } catch (e) { out.textContent = "错误：" + e.message; }
     }

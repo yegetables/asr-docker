@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
+import time
 from pathlib import Path
 from typing import Any, Dict, List
 from pydantic import BaseModel, Field
@@ -70,7 +72,7 @@ class RoutingConfig(BaseModel):
 
 
 class PolishConfig(BaseModel):
-    enabled: bool = True
+    enabled: bool = False
     rule_clean_enabled: bool = True
     api_base: str = ""
     api_key: str = ""
@@ -119,11 +121,22 @@ def _default_online_providers() -> List[OnlineProviderConfig]:
     ]
 
 
+class ApiKeyItem(BaseModel):
+    id: str
+    name: str
+    key: str
+    enabled: bool = True
+    created_at: int = Field(default_factory=lambda: int(time.time()))
+    last_used_at: int = 0
+    usage_count: int = 0
+
+
 class AppConfig(BaseModel):
     routing: RoutingConfig = Field(default_factory=RoutingConfig)
     online_providers: List[OnlineProviderConfig] = Field(default_factory=_default_online_providers)
     offline: OfflineASRConfig = Field(default_factory=OfflineASRConfig)
     polish: PolishConfig = Field(default_factory=PolishConfig)
+    api_keys: List[ApiKeyItem] = Field(default_factory=list)
 
     def is_model_enabled(self, ref: str) -> bool:
         if not ref or ":" not in ref:
@@ -307,6 +320,54 @@ class ConfigStore:
         self._save(cfg)
         self._cfg = cfg
         return cfg
+
+    def create_api_key(self, name: str = "", custom_key: str = "") -> ApiKeyItem:
+        cfg = self._cfg.model_copy(deep=True)
+        key_val = custom_key.strip() or f"sk-asr-{secrets.token_urlsafe(24)}"
+        if any(secrets.compare_digest(k.key, key_val) for k in cfg.api_keys):
+            raise ValueError("该 API Key 已存在，请换一个")
+        item = ApiKeyItem(
+            id=f"key-{secrets.token_hex(4)}",
+            name=name.strip() or f"Key-{len(cfg.api_keys) + 1}",
+            key=key_val,
+            enabled=True,
+        )
+        cfg.api_keys.append(item)
+        self._save(cfg)
+        self._cfg = cfg
+        return item
+
+    def toggle_api_key(self, key_id: str, enabled: bool) -> AppConfig:
+        cfg = self._cfg.model_copy(deep=True)
+        found = False
+        for k in cfg.api_keys:
+            if k.id == key_id:
+                k.enabled = enabled
+                found = True
+                break
+        if not found:
+            raise ValueError(f"API Key 不存在: {key_id}")
+        self._save(cfg)
+        self._cfg = cfg
+        return cfg
+
+    def delete_api_key(self, key_id: str) -> AppConfig:
+        cfg = self._cfg.model_copy(deep=True)
+        cfg.api_keys = [k for k in cfg.api_keys if k.id != key_id]
+        self._save(cfg)
+        self._cfg = cfg
+        return cfg
+
+    def verify_and_touch_api_key(self, provided: str) -> bool:
+        if not provided:
+            return False
+        for k in self._cfg.api_keys:
+            if k.enabled and secrets.compare_digest(k.key, provided):
+                k.last_used_at = int(time.time())
+                k.usage_count += 1
+                self._save(self._cfg)
+                return True
+        return False
 
 
 config_store = ConfigStore()

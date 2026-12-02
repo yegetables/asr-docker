@@ -5,7 +5,7 @@
 - **离线热备引擎**：SenseVoiceSmall INT8 + Silero VAD（`sherpa-onnx` 纯 CPU 推理，支持直接挂载已有模型或在网页一键下载）
 - **热备调度**：严格「一主一备」（主模型失败/超时自动切备用，备用可不设）；支持「离线备用同步预跑」开关，主模型超时时零等待直接输出离线结果
 - **豆包风格文字润色**：对接任意 OpenAI 兼容免费 LLM，去口头禅、口误改口修正、热词纠偏、补全标点
-- **安全门禁**：Web 控制台与 OpenAI 接口统一校验 `docker-compose.yml` 中的 `ADMIN_SECRET`
+- **权限分离**：`ADMIN_SECRET` 环境变量仅用于保护 Web 控制台；OpenAI 接口（`/v1/*`）密钥在 Web 控制台内自由创建、停用与删除
 
 ## 快速启动
 
@@ -23,9 +23,11 @@ docker compose up -d --build
 
 ## OpenAI 客户端接入示例
 
+先在 Web 控制台顶部点击「创建 OpenAI API 密钥」生成 `sk-asr-...`，再用该密钥调用：
+
 ```bash
 curl http://127.0.0.1:8000/v1/audio/transcriptions \
-  -H "Authorization: Bearer my-super-secret-key" \
+  -H "Authorization: Bearer sk-asr-你的密钥" \
   -F file=@test.wav \
   -F model=auto-polish \
   -F response_format=json

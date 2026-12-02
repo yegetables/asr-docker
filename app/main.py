@@ -38,16 +38,25 @@ def _extract_token(authorization: Optional[str], x_admin_secret: Optional[str]) 
     return ""
 
 
-def verify_secret(
+def verify_admin(
     authorization: Optional[str] = Header(default=None),
     x_admin_secret: Optional[str] = Header(default=None),
 ) -> None:
     expected = get_admin_secret()
     if not expected:
-        raise HTTPException(status_code=503, detail="服务端未设置 ADMIN_SECRET 环境变量，拒绝访问")
+        raise HTTPException(status_code=503, detail="服务端未设置 ADMIN_SECRET 环境变量，拒绝访问控制台")
     provided = _extract_token(authorization, x_admin_secret)
     if not provided or not secrets.compare_digest(provided, expected):
-        raise HTTPException(status_code=401, detail="密钥无效或未提供")
+        raise HTTPException(status_code=401, detail="控制台密钥无效或未提供")
+
+
+def verify_openai_key(
+    authorization: Optional[str] = Header(default=None),
+    x_api_key: Optional[str] = Header(default=None),
+) -> None:
+    provided = _extract_token(authorization, x_api_key)
+    if not provided or not config_store.verify_and_touch_api_key(provided):
+        raise HTTPException(status_code=401, detail="OpenAI API Key 无效、已停用或未创建（请在 Web 控制台创建）")
 
 
 # ---- Web UI ----
@@ -62,9 +71,9 @@ async def health() -> Dict[str, Any]:
     return {"status": "ok", "ts": int(time.time())}
 
 
-# ---- OpenAI-compatible Endpoints ----
+# ---- OpenAI-compatible Endpoints (Protected by Web-managed OpenAI API Keys) ----
 
-@app.get("/v1/models", dependencies=[Depends(verify_secret)])
+@app.get("/v1/models", dependencies=[Depends(verify_openai_key)])
 async def list_models() -> Dict[str, Any]:
     now = int(time.time())
     cfg = config_store.get()
@@ -78,13 +87,12 @@ async def list_models() -> Dict[str, Any]:
     return {"object": "list", "data": items}
 
 
-@app.post("/v1/audio/transcriptions", dependencies=[Depends(verify_secret)])
-async def create_transcription(
-    file: UploadFile = File(...),
-    model: str = Form(default="auto-polish"),
-    language: Optional[str] = Form(default=None),
-    prompt: str = Form(default=""),
-    response_format: str = Form(default="json"),
+async def _handle_transcription(
+    file: UploadFile,
+    model: str,
+    language: Optional[str],
+    prompt: str,
+    response_format: str,
 ):
     audio_bytes = await file.read()
     if not audio_bytes:
@@ -123,12 +131,23 @@ async def create_transcription(
     return JSONResponse(content={"text": res["text"]})
 
 
-@app.get("/debug/last", dependencies=[Depends(verify_secret)])
+@app.post("/v1/audio/transcriptions", dependencies=[Depends(verify_openai_key)])
+async def create_transcription(
+    file: UploadFile = File(...),
+    model: str = Form(default="auto-polish"),
+    language: Optional[str] = Form(default=None),
+    prompt: str = Form(default=""),
+    response_format: str = Form(default="json"),
+):
+    return await _handle_transcription(file, model, language, prompt, response_format)
+
+
+@app.get("/debug/last", dependencies=[Depends(verify_admin)])
 async def debug_last() -> Dict[str, Any]:
     return LAST_DEBUG or {"message": "尚无识别记录"}
 
 
-# ---- Admin Endpoints (Protected by ADMIN_SECRET) ----
+# ---- Admin Endpoints (Protected strictly by ADMIN_SECRET) ----
 
 def _full_state() -> Dict[str, Any]:
     cfg = config_store.get()
@@ -143,17 +162,57 @@ def _full_state() -> Dict[str, Any]:
     }
 
 
-@app.post("/admin/auth/verify", dependencies=[Depends(verify_secret)])
+@app.post("/admin/auth/verify", dependencies=[Depends(verify_admin)])
 async def admin_verify() -> Dict[str, Any]:
     return {"ok": True}
 
 
-@app.get("/admin/state", dependencies=[Depends(verify_secret)])
+@app.get("/admin/state", dependencies=[Depends(verify_admin)])
 async def admin_get_state() -> Dict[str, Any]:
     return _full_state()
 
 
-@app.put("/admin/config", dependencies=[Depends(verify_secret)])
+@app.post("/admin/test/transcribe", dependencies=[Depends(verify_admin)])
+async def admin_test_transcribe(
+    file: UploadFile = File(...),
+    model: str = Form(default="auto-polish"),
+    language: Optional[str] = Form(default=None),
+    prompt: str = Form(default=""),
+    response_format: str = Form(default="verbose_json"),
+):
+    return await _handle_transcription(file, model, language, prompt, response_format)
+
+
+@app.post("/admin/api-keys", dependencies=[Depends(verify_admin)])
+async def admin_create_api_key(request: Request) -> Dict[str, Any]:
+    body = await request.json()
+    try:
+        item = config_store.create_api_key(
+            name=str(body.get("name") or ""),
+            custom_key=str(body.get("key") or ""),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True, "created": item.model_dump(), **_full_state()}
+
+
+@app.post("/admin/api-keys/{key_id}/toggle", dependencies=[Depends(verify_admin)])
+async def admin_toggle_api_key(key_id: str, request: Request) -> Dict[str, Any]:
+    body = await request.json()
+    try:
+        config_store.toggle_api_key(key_id, bool(body.get("enabled", False)))
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {"ok": True, **_full_state()}
+
+
+@app.delete("/admin/api-keys/{key_id}", dependencies=[Depends(verify_admin)])
+async def admin_delete_api_key(key_id: str) -> Dict[str, Any]:
+    config_store.delete_api_key(key_id)
+    return {"ok": True, **_full_state()}
+
+
+@app.put("/admin/config", dependencies=[Depends(verify_admin)])
 async def admin_update_config(request: Request) -> Dict[str, Any]:
     patch = await request.json()
     if not isinstance(patch, dict):
@@ -168,7 +227,7 @@ async def admin_update_config(request: Request) -> Dict[str, Any]:
     return {"ok": True, **_full_state()}
 
 
-@app.put("/admin/routing", dependencies=[Depends(verify_secret)])
+@app.put("/admin/routing", dependencies=[Depends(verify_admin)])
 async def admin_set_routing(request: Request) -> Dict[str, Any]:
     body = await request.json()
     try:
@@ -185,7 +244,7 @@ async def admin_set_routing(request: Request) -> Dict[str, Any]:
     return {"ok": True, **_full_state()}
 
 
-@app.post("/admin/online/providers", dependencies=[Depends(verify_secret)])
+@app.post("/admin/online/providers", dependencies=[Depends(verify_admin)])
 async def admin_upsert_online_provider(request: Request) -> Dict[str, Any]:
     body = await request.json()
     try:
@@ -196,13 +255,13 @@ async def admin_upsert_online_provider(request: Request) -> Dict[str, Any]:
     return {"ok": True, **_full_state()}
 
 
-@app.delete("/admin/online/providers/{provider_id}", dependencies=[Depends(verify_secret)])
+@app.delete("/admin/online/providers/{provider_id}", dependencies=[Depends(verify_admin)])
 async def admin_delete_online_provider(provider_id: str) -> Dict[str, Any]:
     config_store.delete_online_provider(provider_id)
     return {"ok": True, **_full_state()}
 
 
-@app.post("/admin/online/toggle/{provider_id}", dependencies=[Depends(verify_secret)])
+@app.post("/admin/online/toggle/{provider_id}", dependencies=[Depends(verify_admin)])
 async def admin_toggle_online(provider_id: str, request: Request) -> Dict[str, Any]:
     body = await request.json()
     enabled = bool(body.get("enabled", False))
@@ -213,13 +272,13 @@ async def admin_toggle_online(provider_id: str, request: Request) -> Dict[str, A
     return {"ok": True, **_full_state()}
 
 
-@app.post("/admin/online/reset-device", dependencies=[Depends(verify_secret)])
+@app.post("/admin/online/reset-device", dependencies=[Depends(verify_admin)])
 async def admin_reset_doubao_device() -> Dict[str, Any]:
     device_manager.reset()
     return {"ok": True, "message": "已重置豆包虚拟设备缓存，下次识别自动重新注册"}
 
 
-@app.post("/admin/offline/toggle/{model_id}", dependencies=[Depends(verify_secret)])
+@app.post("/admin/offline/toggle/{model_id}", dependencies=[Depends(verify_admin)])
 async def admin_toggle_offline(model_id: str, request: Request) -> Dict[str, Any]:
     if model_id not in OFFLINE_CATALOG:
         raise HTTPException(status_code=404, detail=f"未知离线模型: {model_id}")
@@ -231,7 +290,7 @@ async def admin_toggle_offline(model_id: str, request: Request) -> Dict[str, Any
     return {"ok": True, **_full_state()}
 
 
-@app.post("/admin/offline/download/{model_id}", dependencies=[Depends(verify_secret)])
+@app.post("/admin/offline/download/{model_id}", dependencies=[Depends(verify_admin)])
 async def admin_download_offline(model_id: str, request: Request) -> Dict[str, Any]:
     body = {}
     try:
@@ -248,7 +307,7 @@ async def admin_download_offline(model_id: str, request: Request) -> Dict[str, A
     return {"ok": True, "download": state, **_full_state()}
 
 
-@app.post("/admin/offline/preload/{model_id}", dependencies=[Depends(verify_secret)])
+@app.post("/admin/offline/preload/{model_id}", dependencies=[Depends(verify_admin)])
 async def admin_preload_offline(model_id: str) -> Dict[str, Any]:
     cfg = config_store.get()
     if not cfg.is_model_enabled(f"offline:{model_id}"):
@@ -260,7 +319,7 @@ async def admin_preload_offline(model_id: str) -> Dict[str, Any]:
     return {"ok": True, **_full_state()}
 
 
-@app.post("/admin/offline/unload", dependencies=[Depends(verify_secret)])
+@app.post("/admin/offline/unload", dependencies=[Depends(verify_admin)])
 async def admin_unload_offline() -> Dict[str, Any]:
     offline_manager.unload()
     return {"ok": True, **_full_state()}
